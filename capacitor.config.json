@@ -1,0 +1,15 @@
+{
+  "appId": "com.mahasharyat.app",
+  "appName": "MAHASHARYAT",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#090b10",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

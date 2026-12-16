@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Golden Championship Ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFD166"
+        android:strokeWidth="3.2"
+        android:pathData="M54,23 A31,31 0 1,0 54,85 A31,31 0 1,0 54,23 Z" />
+
+    <!-- Majestic Khillar Bull Horns (Sweeping Upward Crown) -->
+    <path
+        android:fillColor="#FFE066"
+        android:pathData="M54,48 C43,48 34,42 29,31 C27,27 30,25 32,29 C36,36 44,41 54,41 C64,41 72,36 76,29 C78,25 81,27 79,31 C74,42 65,48 54,48 Z" />
+
+    <!-- Bull Head Emblem -->
+    <path
+        android:fillColor="#FFF8E7"
+        android:pathData="M42,46 L66,46 L62,64 L54,70 L46,64 Z" />
+
+    <!-- Saffron Tilak on Bull Forehead -->
+    <path
+        android:fillColor="#FF5500"
+        android:pathData="M54,48 L56.5,56 L54,59 L51.5,56 Z" />
+
+    <!-- Chhakda Racing Wheel Spoke Accent Below -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFB800"
+        android:strokeWidth="2.4"
+        android:pathData="M40,76 L68,76 M47,72 L61,72" />
+</vector>

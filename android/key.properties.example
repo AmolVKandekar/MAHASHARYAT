@@ -1,0 +1,6 @@
+# Copy this file to android/key.properties (gitignored) before running .\build_playstore.ps1
+# Store your upload keystore OUTSIDE the repository (for example, F:\AndroidTools\keystores\mahasharyat-upload.jks).
+storeFile=F:/AndroidTools/keystores/mahasharyat-upload.jks
+storePassword=CHANGE_ME_STORE_PASSWORD
+keyAlias=mahasharyat-upload
+keyPassword=CHANGE_ME_KEY_PASSWORD

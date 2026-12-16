@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#090b10" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <title>MAHASHARYAT — Bailgada & Ghoda-Bail Sharyat • 10 Playgrounds • 100 Levels</title>
+    <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/ui/race.css" />
+  </head>
+  <body class="phase-lobby">
+    <div id="canvas-container"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay">
+      <div class="loading-card">
+        <h1><img class="loading-crest" src="./mahasharyat.jpg" alt="MAHASHARYAT" fetchpriority="high"></h1>
+        <p class="marathi-title">बैलगाडा शर्यत • घोडा-बैल शर्यत • १०० लेव्हल्स</p>
+        <p id="loading-status">Preparing Sharyat Grounds &amp; Teams...</p>
+        <div class="progress-track">
+          <div id="loading-bar" class="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- SHARYAT 3D INTERACTIVE HOME LOBBY                                   -->
+    <!-- =================================================================== -->
+    <div id="home-lobby">
+      <div class="lobby-vignette"></div>
+
+      <!-- TOP BAR: Player Profile (Left) + Brand Crest (Center) + Utility Strip (Right) -->
+      <div class="lobby-top">
+        <div class="profile-card" id="btn-open-profile" title="Open Full Player Profile & Career Stats">
+          <div id="lobby-avatar" class="profile-avatar">🚩</div>
+          <div class="profile-info">
+            <div class="profile-name-row">
+              <strong id="lobby-player-name">SHARYAT RIDER</strong>
+              <span id="lobby-tier-pill" class="tier-pill">TIER 01</span>
+            </div>
+            <div class="profile-sub-row">
+              <span id="lobby-team-district" class="marathi-gold">Sarja - Raja • Pune</span>
+              <span class="sep">•</span>
+              <span id="lobby-coins">🪙 500</span>
+            </div>
+            <div class="profile-sub-row" style="font-size: 10.5px; opacity: 0.85;">
+              <span id="lobby-tier-marathi">गाव पातळी</span>
+              <span class="sep">•</span>
+              <span id="lobby-career-pct">Unlocked: 1 / 100</span>
+            </div>
+            <div class="xp-bar"><div id="lobby-xp-fill" class="xp-fill" style="width: 1%"></div></div>
+          </div>
+        </div>
+
+        <div class="lobby-center-brand">
+          <img class="lobby-logo" src="./mahasharyat.jpg" alt="MAHASHARYAT">
+        </div>
+
+        <div class="lobby-top-right">
+          <button id="lobby-btn-season" class="tactical-chip active" title="Cycle Season / Weather">
+            ☀️ <span>Auto Season</span>
+          </button>
+          <button id="lobby-btn-band" class="tactical-chip active" title="Live Marathi Band (Dhol-Halgi-Sambal-Banjo-Tutari)">
+            🥁 <span>Band: ON</span>
+          </button>
+          <button id="lobby-btn-voices" class="tactical-chip active" title="Peoples' Voices & Marathi Commentary">
+            🗣️ <span>Voices: ON</span>
+          </button>
+          <button id="lobby-btn-dialogues" class="tactical-chip active style-chip" title="Live Dialogues & Unique Voice Styles (V)">
+            🎙️ <span id="lobby-style-label">Clear</span>
+          </button>
+          <button id="lobby-btn-settings" class="tactical-chip" title="Settings: Graphics, Sound, Vehicle & Controls">⚙️ <span>Settings</span></button>
+          <button id="lobby-btn-mute" class="tactical-chip" title="Mute / Unmute All Audio">🔊</button>
+          <button id="lobby-btn-fullscreen" class="tactical-chip" title="Fullscreen Mode">⛶</button>
+          <button id="lobby-btn-explore" class="tactical-chip highlight">🔭 Explore</button>
+        </div>
+      </div>
+
+      <!-- RIGHT-SIDE VERTICAL TACTICAL MENU + EQUIPPED LOADOUT STATS -->
+      <aside class="lobby-right-rail">
+        <button id="lobby-open-inventory" class="rail-tile gold">
+          <span class="rail-ico">🎒</span>
+          <span class="rail-txt">
+            <strong>INVENTORY</strong>
+            <small id="rail-inv-sub">Bulls, Horses, Chhakda &amp; Gear</small>
+          </span>
+        </button>
+
+        <button id="lobby-open-missions" class="rail-tile">
+          <span class="rail-ico">📋</span>
+          <span class="rail-txt">
+            <strong>MISSIONS &amp; REWARDS</strong>
+            <small id="rail-mission-sub">Unlock Bulls, Horses &amp; Coins</small>
+          </span>
+        </button>
+
+        <button id="lobby-open-levels" class="rail-tile">
+          <span class="rail-ico">🏆</span>
+          <span class="rail-txt">
+            <strong>100 LEVELS</strong>
+            <small id="rail-level-sub">Lv 01 / 100 Ladder</small>
+          </span>
+        </button>
+
+        <button id="lobby-open-maps" class="rail-tile">
+          <span class="rail-ico">🗺️</span>
+          <span class="rail-txt">
+            <strong>10 PLAYGROUNDS</strong>
+            <small id="rail-map-sub">Shirur Red-Soil Ghat</small>
+          </span>
+        </button>
+
+        <button id="lobby-toggle-mode" class="rail-tile">
+          <span id="rail-mode-ico" class="rail-ico">🐂🐂</span>
+          <span class="rail-txt">
+            <strong id="rail-mode-title">BAILGADA MODE</strong>
+            <small id="rail-mode-sub">बैलगाडा • Tap to Switch</small>
+          </span>
+        </button>
+
+        <button id="lobby-open-dialogues" class="rail-tile voice-tile">
+          <span class="rail-ico">🎙️</span>
+          <span class="rail-txt">
+            <strong>LIVE DIALOGUES</strong>
+            <small id="rail-voice-sub">16 Real Voices • Clear</small>
+          </span>
+        </button>
+
+        <!-- Compact Equipped Loadout Stat Card -->
+        <div class="lobby-stat-card">
+          <div class="stat-card-head">
+            <span id="stat-team-name">DESI KHILLAR</span>
+            <span id="stat-lv-rating" class="diff-badge">DIFF 11/100</span>
+          </div>
+          <div class="stat-row"><span>SPEED</span><div class="sbar"><div id="bar-speed" class="sfill"></div></div></div>
+          <div class="stat-row"><span>TORQUE</span><div class="sbar"><div id="bar-torque" class="sfill"></div></div></div>
+          <div class="stat-row"><span>MUD GRIP</span><div class="sbar"><div id="bar-grip" class="sfill"></div></div></div>
+          <div class="stat-row"><span>NITRO</span><div class="sbar"><div id="bar-nitro" class="sfill"></div></div></div>
+        </div>
+      </aside>
+
+      <!-- BOTTOM-LEFT ACTIVE HEAT CARD + AMBER-GOLD START BUTTON -->
+      <div class="lobby-bottom-left">
+        <div class="heat-selector-card">
+          <div class="mode-card-top">
+            <div>
+              <div class="mode-card-tag">
+                <span id="card-lv-badge" class="lv-chip">LV 01 / 100</span>
+                <span id="card-season-chip" class="season-chip">☀️ SUMMER</span>
+                <span id="card-grid-badge" class="grid-chip">3 CARTS</span>
+              </div>
+              <h3 id="card-map-name">01 • Shirur Red-Soil Ghat</h3>
+              <p id="card-map-sub" class="marathi-gold">शिरूर लाल माती घाट • बैलगाडा शर्यत</p>
+              <p id="card-next-reward" class="reward-hint">🎁 Next Unlock: Lv 02 Shendur &amp; Gonda</p>
+            </div>
+            <div class="level-stepper">
+              <button id="btn-lv-down" class="step-btn" title="Previous Level (-1)">◀</button>
+              <button id="btn-lv-up" class="step-btn" title="Next Level (+1)">▶</button>
+            </div>
+          </div>
+          <div class="mode-card-actions">
+            <button id="card-pick-map" class="mini-link">🗺️ Maps</button>
+            <button id="card-pick-level" class="mini-link">🏆 Levels</button>
+            <button id="card-cycle-diff" class="mini-link" title="Cycle Difficulty">⚡ <span id="card-diff-label">Competitive</span></button>
+          </div>
+        </div>
+
+        <button type="button" id="podium-offer" aria-haspopup="dialog">
+          <span class="prize-heading">PODIUM PRIZES <span>My collection ›</span></span>
+          <span class="prize-line" id="lobby-prizes"></span>
+        </button>
+
+        <button id="btn-lobby-start" class="hero-start-btn">
+          <span class="start-main">START</span>
+          <span id="start-sub-label" class="start-sub">शर्यत सुरू करा • LEVEL 01</span>
+        </button>
+      </div>
+
+      <button id="team-inspect" type="button" title="Look closely at your rider and animals">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/><circle cx="12" cy="12" r="4.5"/>
+        </svg> Team close-up
+      </button>
+      <div id="team-gallery" hidden>
+        <button type="button" id="gallery-close">‹ Back to lobby</button>
+        <div role="group" aria-label="Close-up camera">
+          <button type="button" data-portrait="bull">Khillar</button>
+          <button type="button" data-portrait="horse">Marwari</button>
+          <button type="button" data-portrait="rider">Rider</button>
+          <button type="button" data-portrait="hands">Hands</button>
+          <button type="button" data-portrait="crowd">Crowd</button>
+        </div>
+      </div>
+
+      <!-- BOTTOM-CENTER 360 INSPECT HINT -->
+      <div class="lobby-bottom-hint">
+        <span>🖱️ Drag to rotate 360°</span>
+        <span class="sep">•</span>
+        <span><kbd>Caps Lock</kbd> Jump</span>
+        <span class="sep">•</span>
+        <span><kbd>N</kbd>/<kbd>Shift</kbd> Nitro</span>
+        <span class="sep">•</span>
+        <span><kbd>V</kbd> Voice Style</span>
+        <span class="sep">•</span>
+        <span><kbd>H</kbd> Hype</span>
+        <span class="sep">•</span>
+        <span><kbd>Enter</kbd> Start</span>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- LIVE BROADCAST CHYRON (WITH REAL-TIME AUDIO FFT SPECTRUM BARS!)     -->
+    <!-- =================================================================== -->
+    <div id="voice-toast" class="hidden">
+      <div class="voice-onair-pill">
+        <span class="voice-live-dot"></span>
+        <div id="voice-eq-bars" class="voice-eq-bars" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <span id="voice-style-tag" class="voice-style-tag">🎙️ CLEAR</span>
+      </div>
+      <div class="voice-copy">
+        <span id="voice-speaker" class="voice-speaker">🎤 समालोचक</span>
+        <span id="voice-text" class="voice-text">भिर्र्रऽऽऽ! सुटलंय वादळ!</span>
+      </div>
+    </div>
+
+    <div id="action-popup" class="hidden">🦘 CLEAN JUMP! +18% NITRO!</div>
+
+    <!-- =================================================================== -->
+    <!-- IN-GAME / EXPLORE TOP HUD BAR                                       -->
+    <!-- =================================================================== -->
+    <header id="top-bar" class="hidden">
+      <div class="brand-cluster">
+        <button id="btn-back-lobby" class="brand-badge clickable" title="Return to Home Lobby">🏠 LOBBY</button>
+        <div class="ground-meta">
+          <div class="ground-title-row">
+            <span id="hud-level-pill" class="level-num-pill">LV 01/100</span>
+            <span id="hud-season-pill" class="season-chip">☀️ SUMMER</span>
+            <span id="hud-ground-num" class="ground-num">01</span>
+            <h2 id="hud-ground-name">Shirur Red-Soil Ghat</h2>
+          </div>
+          <div class="ground-sub-row">
+            <span id="hud-ground-marathi" class="marathi-sub">शिरूर लाल माती घाट</span>
+            <span class="dot">•</span>
+            <span id="hud-ground-surface">Packed Red Laterite</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-switcher" role="group" aria-label="Sharyat Mode">
+        <button id="btn-mode-bailgada" class="mode-btn active" data-mode="bailgada">
+          <span class="mode-icon">🐂🐂</span>
+          <span class="mode-labels"><strong>Bailgada</strong><small>बैलगाडा</small></span>
+        </button>
+        <button id="btn-mode-ghodabail" class="mode-btn" data-mode="ghodabail">
+          <span class="mode-icon">🐎🐂</span>
+          <span class="mode-labels"><strong>Ghoda-Bail</strong><small>घोडा-बैल</small></span>
+        </button>
+      </div>
+
+      <div class="action-cluster">
+        <button id="btn-start-race" class="btn-primary">🏁 Start Race</button>
+        <button id="btn-open-inv-hud" class="btn-ghost" title="Open Inventory">🎒 Gear</button>
+        <button id="btn-open-levels-hud" class="btn-ghost" title="Open 1-100 Levels">🏆 Lv 01</button>
+        <button id="btn-camera" class="btn-ghost" title="Switch Camera (C)">🎥 <span id="cam-label">Chase</span></button>
+        <button id="btn-toggle-dock" class="btn-ghost" title="Toggle 10 Playgrounds">🗺️ 10 Maps</button>
+        <button id="btn-band-hud" class="btn-icon active-icon" title="Marathi Band ON/OFF">🥁</button>
+        <button id="btn-voice-hud" class="btn-icon active-icon" title="Peoples' Voices ON/OFF">🗣️</button>
+        <button id="btn-dialogues-hud" class="btn-icon active-icon" title="Live Dialogues & Voice Style (V = Style, H = Hype)">🎙️</button>
+        <button id="btn-settings-hud" class="btn-icon" title="Settings (Graphics, Sound, Vehicle)">⚙️</button>
+        <button id="btn-audio" class="btn-icon" title="Mute / Unmute">🔊</button>
+        <button id="btn-fullscreen-hud" class="btn-icon" title="Fullscreen Mode">⛶</button>
+      </div>
+    </header>
+
+    <!-- Race Progress & Position Strip -->
+    <div id="race-progress-bar" class="hidden">
+      <div class="race-stat-pill">
+        <span class="stat-label">POS</span>
+        <strong id="hud-position">1 / 3</strong>
+      </div>
+      <div class="progress-rail-wrap">
+        <span class="rail-tag">PHATA</span>
+        <div class="progress-rail">
+          <div id="marker-ai3" class="rail-dot ai3 hidden" title="Sundar - Lakshya"></div>
+          <div id="marker-ai2" class="rail-dot ai2" title="Mathur - Mehbub"></div>
+          <div id="marker-ai1" class="rail-dot ai1" title="Bakasur - Sonya"></div>
+          <div id="marker-player" class="rail-dot player" title="You"></div>
+        </div>
+        <span class="rail-tag">KAMAN 🏁</span>
+      </div>
+      <div class="race-stat-pill">
+        <span class="stat-label">TIME</span>
+        <strong id="hud-timer">00.00s</strong>
+      </div>
+    </div>
+
+    <!-- Center Countdown Banner -->
+    <div id="countdown-banner" class="hidden">
+      <div id="countdown-prizes" class="prize-line"></div>
+      <div id="countdown-text">३</div>
+      <div id="countdown-sub">GET READY AT THE PHATA</div>
+    </div>
+
+    <!-- Minimal Android Top-Right Pause Icon (replaces upper bar during Android racing!) -->
+    <button id="btn-mobile-pause" class="mobile-pause-btn hidden" title="Pause / Menu">⏸</button>
+
+    <!-- Sleek Pause Overlay (Android / Mobile & ESC Menu) -->
+    <div id="pause-modal" class="overlay-modal hidden">
+      <div class="finish-card pause-card">
+        <div class="finish-medal">⏸</div>
+        <h2>RACE PAUSED</h2>
+        <p id="pause-sub" class="marathi-sub">शर्यत थांबवली आहे</p>
+        <div class="pause-actions">
+          <button id="btn-pause-resume" class="btn-accent">▶ Resume Race</button>
+          <button id="btn-pause-restart" class="btn-primary">🔄 Restart Level</button>
+          <button id="btn-pause-camera" class="btn-ghost">🎥 Switch Camera</button>
+          <button id="btn-pause-style" class="btn-ghost">🎙️ Voice Style: CLEAR</button>
+          <button id="btn-pause-hype" class="btn-ghost">🔥 Fire Live Hype Dialogue</button>
+          <button id="btn-pause-settings" class="btn-ghost">⚙️ Settings &amp; Controls</button>
+          <button id="btn-pause-sound" class="btn-ghost">🔊 Sound: ON</button>
+          <button id="btn-pause-lobby" class="btn-ghost">🏠 Home Lobby</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Optional Live FPS Counter Pill (Toggle in Settings -> Graphics) -->
+    <div id="fps-badge" class="hidden">60 FPS</div>
+
+    <!-- =================================================================== -->
+    <!-- GRAND END-OF-RACE GULAL CELEBRATION OVERLAY + INSTANT SKIP BUTTON!  -->
+    <!-- =================================================================== -->
+    <div id="celebration-overlay" class="hidden">
+      <div class="celeb-banner">
+        <span class="celeb-spark">🎉</span>
+        <div class="celeb-text-col">
+          <strong id="celeb-title">🏆 गुलाल उधळा! SHARYAT CHAMPION!</strong>
+          <small id="celeb-sub">अभिनंदन! संपूर्ण मैदानात विजयाचा गुलाल व ढोल-ताशांचा गजर!</small>
+        </div>
+        <span class="celeb-spark">🎊</span>
+      </div>
+
+      <button id="btn-skip-celebration" class="skip-celeb-btn" title="Skip Celebration (Space / Enter)">
+        <span>⏭️ SKIP</span>
+        <small id="celeb-timer-txt">6s</small>
+      </button>
+    </div>
+
+    <!-- Finish Podium Modal -->
+    <div id="finish-modal" class="hidden">
+      <div class="finish-card">
+        <div id="finish-medal" class="finish-medal">🏆</div>
+        <h2 id="finish-heading">1ST PLACE — SHARYAT CHAMPION!</h2>
+        <p id="finish-sub" class="marathi-sub">शिरूर लाल माती घाट • लेव्हल 01</p>
+        <div id="finish-prize" hidden></div>
+        <div id="finish-unlock-banner" class="unlock-banner hidden">🔓 LEVEL 02 UNLOCKED!</div>
+        <div id="finish-gear-banner" class="gear-unlock-banner hidden"></div>
+        <div id="finish-leaderboard" class="finish-board"></div>
+        <div class="finish-actions">
+          <button id="btn-next-level" class="btn-accent">▶ Next Level →</button>
+          <button id="btn-race-again" class="btn-primary">🔄 Race Again</button>
+          <button id="btn-finish-inv" class="btn-ghost">🎒 Inventory</button>
+          <button id="btn-finish-lobby" class="btn-ghost">🏠 Home Lobby</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Left Live Speed & Stamina Telemetry (During Race) -->
+    <div id="telemetry-panel" class="hidden">
+      <div class="speed-box">
+        <span id="hud-speed">0</span>
+        <small>KM/H</small>
+      </div>
+      <div class="stamina-wrap">
+        <div class="stamina-header">
+          <span>🐎 HAAK <span class="desktop-only">(SPACE)</span></span>
+          <span id="hud-stamina-pct">100%</span>
+        </div>
+        <div class="stamina-track">
+          <div id="hud-stamina-fill" class="stamina-fill"></div>
+        </div>
+        <div class="controls-hint">
+          <kbd>W/↑</kbd> Run &nbsp; <kbd>A/D</kbd> Steer &nbsp; <kbd>N/Shift</kbd> Nitro &nbsp; <kbd>CapsLock</kbd> Jump &nbsp; <kbd>V</kbd> Style &nbsp; <kbd>H</kbd> Hype
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right Live NITRO Tank + CAPS LOCK JUMP Action Pad (During Race!) -->
+    <div id="race-action-pad" class="hidden">
+      <button id="btn-hud-jump" class="action-pad-btn jump-btn" title="Jump over road holes, stones & hurdles (Caps Lock)">
+        <span class="pad-ico">🦘</span>
+        <div class="pad-info">
+          <strong>JUMP</strong>
+          <small id="hud-jump-status">CAPS LOCK</small>
+        </div>
+      </button>
+
+      <button id="btn-hud-nitro" class="action-pad-btn nitro-btn" title="Ignite Timed Nitro Overdrive (N or Shift)">
+        <span class="pad-ico">🔥</span>
+        <div class="pad-info">
+          <div class="nitro-head-row">
+            <strong>NITRO</strong>
+            <span id="hud-nitro-label">45%</span>
+          </div>
+          <div class="nitro-bar-track">
+            <div id="hud-nitro-fill" class="nitro-bar-fill" style="width: 45%"></div>
+          </div>
+          <small id="hud-nitro-hint">PRESS N / SHIFT</small>
+        </div>
+      </button>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- ANDROID / TOUCH COMPACT DUAL-THUMB RACE CONTROLS (J / N / B + STEER)-->
+    <!-- =================================================================== -->
+    <div id="touch-controls" class="hidden">
+      <!-- Left Thumb: Slideable Steer Pad + Compact Auto/Brake -->
+      <div class="touch-left-cluster">
+        <div class="touch-mini-row">
+          <button id="touch-autorun" class="touch-pill active" aria-label="Auto Run" title="Auto-Run">⚡</button>
+          <button id="touch-brake" class="touch-pill brake" aria-label="Brake" title="Brake">🛑</button>
+        </div>
+        <div id="touch-steer-pad" class="touch-steer-row" aria-label="Steering Pad">
+          <button id="touch-left" class="touch-steer-btn" aria-label="Steer Left">◀</button>
+          <button id="touch-right" class="touch-steer-btn" aria-label="Steer Right">▶</button>
+        </div>
+      </div>
+
+      <!-- Right Thumb: Compact Gaming Arc — Only Emoji + J / N / B -->
+      <div class="touch-right-cluster">
+        <div class="touch-arc-top">
+          <button id="touch-jump" class="touch-circle-btn jump" aria-label="Jump">
+            <span class="tc-ico">🦘</span>
+            <strong class="tc-key">J</strong>
+          </button>
+        </div>
+        <div class="touch-arc-bottom">
+          <button id="touch-nitro" class="touch-circle-btn nitro" aria-label="Nitro" style="--nitro-pct: 45%">
+            <span class="tc-ico">🔥</span>
+            <strong class="tc-key">N</strong>
+            <em id="touch-nitro-txt" class="tc-badge">45%</em>
+          </button>
+          <button id="touch-haak" class="touch-circle-btn haak" aria-label="Boost">
+            <span class="tc-ico">🐎</span>
+            <strong class="tc-key">B</strong>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Explore Info Card -->
+    <div id="explore-card" class="hidden">
+      <div class="explore-pill">LIVE MARATHI BAND • CROWD • TRACK HAZARDS</div>
+      <p id="explore-desc"></p>
+      <div class="explore-specs">
+        <span id="spec-layout"></span>
+        <span id="spec-length"></span>
+        <span id="spec-grip"></span>
+      </div>
+      <div class="explore-tip">Drag to orbit • Scroll to zoom • Click <strong>🏠 LOBBY</strong> for Home Screen</div>
+    </div>
+
+    <!-- Bottom 10-Playgrounds Quick Dock (Explore Mode) -->
+    <section id="playground-dock" class="hidden">
+      <div class="dock-header">
+        <span><strong>10 SHARYAT PLAYGROUNDS</strong> <small>(१० शर्यत मैदाने — Click any ground or press 1–9, 0)</small></span>
+        <div class="dock-nav">
+          <button id="btn-prev-ground" class="btn-mini">◀ Prev</button>
+          <button id="btn-next-ground-bar" class="btn-mini">Next ▶</button>
+        </div>
+      </div>
+      <div id="playground-grid" class="playground-grid"></div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 1: PROPER SHARYAT PLAYER PROFILE & ACHIEVEMENTS               -->
+    <!-- =================================================================== -->
+    <div id="profile-modal" class="overlay-modal hidden">
+      <div class="modal-box profile-box">
+        <div class="modal-head">
+          <div>
+            <h2>👤 SHARYAT RIDER PROFILE &amp; CAREER RECORD</h2>
+            <p class="marathi-sub">तुमची ओळख, जोडीचे नाव, जिल्हा, आकडेवारी व सन्मान पदके</p>
+          </div>
+          <button id="btn-close-profile" class="btn-close">✕</button>
+        </div>
+
+        <div class="profile-layout">
+          <!-- Left: Editable Identity Form -->
+          <div class="profile-editor">
+            <div class="field-group">
+              <label for="inp-player-name">Rider Name (नाव)</label>
+              <input id="inp-player-name" type="text" maxlength="24" placeholder="Sharyat Rider" />
+            </div>
+            <div class="field-group">
+              <label for="inp-team-name">Bull / Horse Pair Name (जोडीचे नाव)</label>
+              <input id="inp-team-name" type="text" maxlength="24" placeholder="Sarja - Raja" />
+            </div>
+            <div class="field-group">
+              <label for="sel-district">Village / District (जिल्हा)</label>
+              <select id="sel-district"></select>
+            </div>
+            <div class="field-group">
+              <label>Profile Emblem</label>
+              <div id="avatar-picker" class="avatar-picker"></div>
+            </div>
+            <div class="profile-form-actions">
+              <button id="btn-save-profile" class="btn-accent">💾 Save Profile</button>
+              <button id="btn-reset-stats" class="btn-ghost" title="Reset Career Stats">🗑️ Reset Stats</button>
+            </div>
+          </div>
+
+          <!-- Right: Career Stats + Sharyat Medals -->
+          <div class="profile-stats-pane">
+            <div class="stats-kpi-grid">
+              <div class="kpi-box"><span id="kpi-level">1 / 100</span><small>Levels Unlocked</small></div>
+              <div class="kpi-box"><span id="kpi-wins">0</span><small>1st Place (गुलाल)</small></div>
+              <div class="kpi-box"><span id="kpi-winrate">0%</span><small>Win Rate</small></div>
+              <div class="kpi-box"><span id="kpi-speed">0 km/h</span><small>Top Speed</small></div>
+              <div class="kpi-box"><span id="kpi-jumps">0</span><small>Clean Hurdles</small></div>
+              <div class="kpi-box"><span id="kpi-nitros">0</span><small>Nitro Surges</small></div>
+            </div>
+
+            <h3 class="section-subhead">🏅 SHARYAT MEDALS &amp; ACHIEVEMENTS</h3>
+            <div id="achievements-grid" class="achievements-grid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 2: PROPER SHARYAT INVENTORY (BULLS, HORSES, CARTS & GEAR)     -->
+    <!-- =================================================================== -->
+    <div id="inventory-modal" class="overlay-modal hidden">
+      <div class="modal-box inventory-box">
+        <div class="modal-head">
+          <div>
+            <h2>🎒 SHARYAT INVENTORY &amp; GARAGE (गॅरेज व साहित्य)</h2>
+            <p class="marathi-sub">बैल, घोडे, छकडा गाडा, शिंग-झूल सजावट, फेटा व नायट्रो किट निवडा!</p>
+          </div>
+          <div class="modal-head-right">
+            <span id="inv-coins-pill" class="coins-pill">🪙 500</span>
+            <label class="unlock-toggle">
+              <input type="checkbox" id="chk-unlock-gear" />
+              <span>Unlock All Gear (Preview)</span>
+            </label>
+            <button id="btn-close-inventory" class="btn-close">✕</button>
+          </div>
+        </div>
+
+        <div class="inventory-layout">
+          <!-- Left Category Sidebar + Live Loadout Summary -->
+          <div class="inv-sidebar">
+            <div id="inv-cat-tabs" class="inv-cat-tabs"></div>
+            <div class="inv-summary-box">
+              <h4>EQUIPPED LOADOUT</h4>
+              <div id="inv-equipped-list" class="inv-equipped-list"></div>
+            </div>
+          </div>
+
+          <!-- Right Item Grid -->
+          <div id="inv-items-grid" class="inv-items-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 3: MISSIONS & LEVEL MILESTONE REWARDS                         -->
+    <!-- =================================================================== -->
+    <div id="missions-modal" class="overlay-modal hidden">
+      <div class="modal-box missions-box">
+        <div class="modal-head">
+          <div>
+            <h2>📋 SHARYAT MISSIONS &amp; UNLOCK MILESTONES</h2>
+            <p class="marathi-sub">मिशन पूर्ण करा — नवीन बैल (Lv 10, 25, 45), घोडे (Lv 15, 30, 55) व नाणी जिंका!</p>
+          </div>
+          <div class="modal-head-right">
+            <span id="missions-coins-pill" class="coins-pill">🪙 500</span>
+            <button id="btn-close-missions" class="btn-close">✕</button>
+          </div>
+        </div>
+        <div id="missions-list" class="missions-list"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 4: 100-LEVEL PROGRESSIVE DIFFICULTY LADDER                    -->
+    <!-- =================================================================== -->
+    <div id="levels-modal" class="overlay-modal hidden">
+      <div class="modal-box levels-box">
+        <div class="modal-head">
+          <div>
+            <h2>🏆 100 SHARYAT LEVELS — PROGRESSIVE DIFFICULTY &amp; SEASONS</h2>
+            <p class="marathi-sub">लेव्हल १ ते १०० — प्रत्येक लेव्हल अधिक कठीण, नवीन ऋतू, खड्डे, दगड व बक्षिसे!</p>
+          </div>
+          <div class="modal-head-right">
+            <label class="unlock-toggle">
+              <input type="checkbox" id="chk-unlock-all" />
+              <span>Unlock All 100 (Test Mode)</span>
+            </label>
+            <button id="btn-close-levels" class="btn-close">✕</button>
+          </div>
+        </div>
+
+        <div class="diff-preset-bar">
+          <span class="preset-label">DIFFICULTY:</span>
+          <button class="preset-btn active" data-preset="normal">Competitive (चुरशीचे)</button>
+          <button class="preset-btn" data-preset="hard">Hard (कठीण)</button>
+          <button class="preset-btn" data-preset="realistic">Realistic Pro (अस्सल प्रो)</button>
+          <button class="preset-btn" data-preset="legend">Hind Kesari (अति-कठीण)</button>
+        </div>
+
+        <div id="tier-tabs" class="tier-tabs"></div>
+        <div id="levels-grid" class="levels-grid"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 5: 10 PLAYGROUNDS MAP SELECTOR                                -->
+    <!-- =================================================================== -->
+    <div id="maps-modal" class="overlay-modal hidden">
+      <div class="modal-box maps-box">
+        <div class="modal-head">
+          <div>
+            <h2>🗺️ SELECT PLAYGROUND — 10 MAHARASHTRA MAIDANS</h2>
+            <p class="marathi-sub">तुमचे आवडते शर्यत मैदान निवडा (१० विविध मैदाने)</p>
+          </div>
+          <button id="btn-close-maps" class="btn-close">✕</button>
+        </div>
+        <div id="maps-modal-grid" class="maps-modal-grid"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 6: LIVE MARATHI DIALOGUES & UNIQUE BROADCAST STYLE CONSOLE    -->
+    <!-- =================================================================== -->
+    <div id="soundboard-modal" class="overlay-modal hidden">
+      <div class="modal-box soundboard-box">
+        <div class="modal-head">
+          <div>
+            <h2>🎙️ LIVE MARATHI SHARYAT DIALOGUES</h2>
+            <p class="marathi-sub">अस्सल नाशिक हिंदकेसरी मैदानातील १६ थेट संवाद • ४ खास ऑडिओ स्टाईल्स (१००% ऑफलाईन)</p>
+          </div>
+          <div class="modal-head-right">
+            <label class="unlock-toggle">
+              <input type="checkbox" id="chk-real-only" checked />
+              <span>Recorded voices only</span>
+            </label>
+            <button id="btn-close-soundboard" class="btn-close">✕</button>
+          </div>
+        </div>
+
+        <!-- 4 Unique Broadcast Audio Styles -->
+        <div class="sb-section-label">🎛️ SELECT UNIQUE VOICE BROADCAST STYLE (DESKTOP KEY: <kbd>V</kbd> • HYPE: <kbd>H</kbd>)</div>
+        <div id="voice-styles-grid" class="voice-styles-grid"></div>
+
+        <!-- Group Filter Tabs + Random Hype Button -->
+        <div class="sb-toolbar">
+          <div id="dialogue-group-tabs" class="dialogue-group-tabs"></div>
+          <button id="btn-sb-random-hype" class="btn-accent">🔥 Random Hype Drop</button>
+        </div>
+
+        <!-- 16 Interactive Live Dialogue Pads -->
+        <div id="dialogue-pads-grid" class="dialogue-pads-grid"></div>
+      </div>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- MODAL 7: CUSTOMIZABLE SETTINGS (GRAPHICS, SOUND, VEHICLE, GAMEPLAY) -->
+    <!-- =================================================================== -->
+    <dialog id="layout-editor" aria-label="Adjust race buttons">
+      <div class="layout-toolbar">
+        <div class="layout-actions">
+          <strong>Adjust buttons</strong>
+          <button type="button" data-edit="reset">Reset</button>
+          <button type="button" data-edit="cancel">Cancel</button>
+          <button type="button" data-edit="save">Save</button>
+        </div>
+        <label><span id="layout-name">Jump</span>
+          <input type="range" id="layout-size" min="80" max="165" step="5" aria-label="Selected button size">
+          <output for="layout-size" id="layout-percent">100%</output>
+        </label>
+        <small>Drag a button to move it · Select to resize</small>
+      </div>
+      <div id="layout-surface"></div>
+    </dialog>
+
+    <dialog id="prize-collection" aria-labelledby="prizes-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="prizes-title">My prize collection</h2>
+          <p id="prizes-count"></p>
+        </div>
+        <form method="dialog"><button class="btn-close" aria-label="Close collection">✕</button></form>
+      </div>
+      <div id="prizes-grid"></div>
+      <p>Finish in the top three to collect the prize for your place. Each place counts once per level. These in-game trophies stay in your collection.</p>
+    </dialog>
+
+    <div id="settings-modal" class="overlay-modal hidden">
+      <div class="modal-box settings-box">
+        <div class="modal-head">
+          <div>
+            <h2>⚙️ MAHASHARYAT SETTINGS</h2>
+            <p class="marathi-sub">ग्राफिक्स, आवाज, गाडा नियंत्रण व कॅमेरा सेटिंग्ज — थेट लागू होतात</p>
+          </div>
+          <div class="modal-head-right">
+            <button id="btn-reset-settings" class="btn-ghost">↺ Reset</button>
+            <button id="btn-close-settings" class="btn-close">✕</button>
+          </div>
+        </div>
+
+        <div id="settings-tabs" class="settings-tabs">
+          <button class="set-tab active" data-tab="graphics">🎨 Graphics</button>
+          <button class="set-tab" data-tab="sound">🔊 Sound</button>
+          <button class="set-tab" data-tab="vehicle">🐂 Vehicle &amp; Controls</button>
+          <button class="set-tab" data-tab="gameplay">🎮 Camera &amp; Play</button>
+        </div>
+
+        <div id="settings-body" class="settings-body"></div>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

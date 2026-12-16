@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAHASHARYAT · Race visuals</title>
+<style>
+  :root{color-scheme:dark;--paper:#f5f0e6;--muted:#b8b9b4;--line:#383b39;--accent:#ffad53;--ink:#141716}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--paper);font:16px/1.55 "Segoe UI",system-ui,sans-serif}
+  main{width:min(1280px,93%);margin:auto;padding:0 0 50px}
+  header,nav,.row,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header,.row,footer{justify-content:space-between}
+  header{border-bottom:1px solid var(--line);padding:20px 0}
+  .brand{font-weight:900;letter-spacing:.12em;font-size:15px}
+  .brand:before{content:"";display:inline-block;width:26px;height:14px;transform:skew(-20deg);margin-right:12px;background:repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 9px)}
+  header small,.tag,dt,th,figcaption,footer{font:600 12px/1.45 Consolas,monospace;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+  a,.tag{color:var(--accent)}
+  a{text-underline-offset:4px;font-weight:600}
+  h1,h2,h3,p,figure,dl{margin:0}
+  h1,h2,h3{font-weight:650;line-height:1.12;letter-spacing:-.04em;text-wrap:balance}
+  h1{font-size:clamp(37px,5vw,66px)}
+  h2{font-size:clamp(28px,3vw,42px)}
+  h3{font-size:clamp(24px,2.3vw,32px)}
+  p{color:var(--muted);max-width:78ch}
+  .intro{padding:30px 0 20px}
+  .intro p{font-size:18px;margin-top:10px}
+  nav{gap:6px;margin:0 0 16px}
+  button{cursor:pointer;background:transparent;font:600 14px/1.35 "Segoe UI",system-ui,sans-serif;padding:10px 15px;border:1px solid #505451;color:var(--paper);border-radius:4px}
+  button:hover{border-color:var(--accent)}
+  button[aria-pressed=true]{background:var(--accent);color:#181a17;border-color:var(--accent)}
+  :focus-visible{outline:3px solid #fff;outline-offset:3px}
+  .scene,.compare{display:grid;grid-template-columns:minmax(0,2.25fr) minmax(280px,1fr);align-items:start;gap:clamp(18px,2.5vw,40px)}
+  img{display:block;width:100%;height:auto}
+  #full{display:grid;align-items:center;aspect-ratio:16/9;background:#0b0d0c;overflow:hidden}
+  figcaption{margin-top:10px;font-size:11px}
+  .notes{padding:6px 0}
+  .notes h3{margin:10px 0 14px}
+  .notes p{font-size:16px;margin:0 0 14px}
+  .notes strong{display:block;color:var(--paper);font-size:15px;margin-bottom:4px}
+  dl{display:grid;grid-template-columns:1fr 1fr;gap:16px 6px;border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
+  dd{margin:1px 0 0;font-size:clamp(20px,2vw,26px);font-weight:650;font-variant-numeric:tabular-nums}
+  section+section,footer{border-top:1px solid var(--line);margin-top:36px;padding-top:30px}
+  section>h2{margin:8px 0 14px}
+  .split{position:relative;overflow:hidden;--pos:50%;aspect-ratio:16/9}
+  .top{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
+  .split:after{content:"";position:absolute;inset:0 auto 0 var(--pos);width:2px;background:#fff;pointer-events:none}
+  .split span{position:absolute;top:12px;padding:3px 10px;font-weight:bold;font-size:13px;background:#141716dc;border-radius:3px}
+  .left{left:12px}.right{right:12px}
+  input{width:100%;margin:12px 0 0;accent-color:var(--accent);cursor:ew-resize}
+  .table{overflow-x:auto;margin:20px 0}
+  table{width:100%;border-collapse:collapse;white-space:nowrap;font-variant-numeric:tabular-nums}
+  td,th{text-align:right;border-bottom:1px solid var(--line);padding:11px 10px}
+  td:first-child,th:first-child{text-align:left;padding-left:0}
+  tr.emphasis{color:var(--accent)}
+  .small{font-size:14px}
+  @media(max-width:940px){
+    .scene,.compare{grid-template-columns:1fr}
+    dl{grid-template-columns:repeat(4,1fr)}
+    .notes p{max-width:72ch}
+    header small{display:none}
+  }
+  @media(max-width:580px){
+    header{font-size:14px}.brand{font-size:12px}
+    button{padding:9px 10px;font-size:13px}
+    dl{grid-template-columns:repeat(2,1fr)}
+    .intro p{font-size:16px} td{font-size:14px}
+  }
+  .captures{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:20px 14px;margin:12px 0 26px}
+  .captures img{aspect-ratio:16/9;object-fit:contain;background:#0c100f;border-radius:5px}
+  .captures a{display:block;transition:filter .2s}
+  .captures a:hover{filter:brightness(1.1)}
+  .lead-shot{margin:10px 0 25px}
+  .lead-shot img{border-radius:7px}
+  .results-intro{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+  #baseline{border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="brand">MAHASHARYAT</span>
+    <small>Visual review &nbsp; / &nbsp; 16 Dec 2026</small>
+    <a href="REALISM-PLAN.md">Execution plan ↗</a>
+  </header>
+  <section>
+    <div class="intro">
+      <div class="results-intro"><h1>Race visuals</h1><a href="#baseline">Earlier build ↓</a></div>
+      <p>Open any game capture at full size. In the lobby, choose <strong>Team close-up</strong> to orbit around the animals, inspect the rider’s hands and see the spectators.</p>
+    </div>
+    <figure class="lead-shot">
+      <a href="../tools/results/run-L7Imio/line.jpg"><img src="../tools/results/run-L7Imio/line.jpg" alt="Two white Khillar bulls reaching the chequered finish stripe"></a>
+      <figcaption>Shirur · Photo finish · The crossing frame holds for 1.35 seconds</figcaption>
+    </figure>
+    <h3>Teams and spectators</h3>
+    <div class="captures">
+        <figure><a href="../tools/results/run-Z9F2Lc/bull.jpg"><img src="../tools/results/run-Z9F2Lc/bull.jpg" loading="lazy" alt="Khillar · eyes and headgear"></a><figcaption>Khillar · eyes and headgear</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/horse.jpg"><img src="../tools/results/run-Z9F2Lc/horse.jpg" loading="lazy" alt="Marwari · ears and bridle"></a><figcaption>Marwari · ears and bridle</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/rider.jpg"><img src="../tools/results/run-Z9F2Lc/rider.jpg" loading="lazy" alt="Rider · face and pheta"></a><figcaption>Rider · face and pheta</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/hands.jpg"><img src="../tools/results/run-Z9F2Lc/hands.jpg" loading="lazy" alt="Hands and reins"></a><figcaption>Hands and reins</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/crowd.jpg"><img src="../tools/results/run-Z9F2Lc/crowd.jpg" loading="lazy" alt="Trackside spectators"></a><figcaption>Trackside spectators</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/lobby.jpg"><img src="../tools/results/run-Z9F2Lc/lobby.jpg" loading="lazy" alt="Lobby · team view"></a><figcaption>Lobby · team view</figcaption></figure>
+    </div>
+    <h3>Slow-motion replay</h3>
+    <p>The camera follows the final 2.1 seconds at one-third speed. A side view tracks the team before the last camera pans across the finish line.</p>
+    <div class="captures">
+        <figure><a href="../tools/results/run-L7Imio/chase.jpg"><img src="../tools/results/run-L7Imio/chase.jpg" loading="lazy" alt="01 · Chase"></a><figcaption>01 · Chase</figcaption></figure>
+        <figure><a href="../tools/results/run-L7Imio/trackside.jpg"><img src="../tools/results/run-L7Imio/trackside.jpg" loading="lazy" alt="02 · Trackside"></a><figcaption>02 · Trackside</figcaption></figure>
+        <figure><a href="../tools/results/run-L7Imio/circuit.jpg"><img src="../tools/results/run-L7Imio/circuit.jpg" loading="lazy" alt="03 · Oval finish"></a><figcaption>03 · Oval finish</figcaption></figure>
+        <figure><a href="../tools/results/run-L7Imio/horse-line.jpg"><img src="../tools/results/run-L7Imio/horse-line.jpg" loading="lazy" alt="Rain · 844 × 390 viewport"></a><figcaption>Rain · 844 × 390 viewport</figcaption></figure>
+    </div>
+    <h3>Race performance</h3>
+    <p>Short, silent runs on the test PC with Intel UHD graphics. High rendered at 1600 × 900 and Balanced at 1280 × 720. The captures below show the race before the finish camera update. Phone performance remains unmeasured.</p>
+    <div class="captures">
+        <figure><a href="../tools/results/run-Z9F2Lc/sprint.jpg"><img src="../tools/results/run-Z9F2Lc/sprint.jpg" loading="lazy" alt="Day · 40.5 FPS High / 44.1 Balanced"></a><figcaption>Day · 40.5 FPS High / 44.1 Balanced</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/rain.jpg"><img src="../tools/results/run-Z9F2Lc/rain.jpg" loading="lazy" alt="Rain · 32.1 FPS High / 40.2 Balanced"></a><figcaption>Rain · 32.1 FPS High / 40.2 Balanced</figcaption></figure>
+        <figure><a href="../tools/results/run-Z9F2Lc/night.jpg"><img src="../tools/results/run-Z9F2Lc/night.jpg" loading="lazy" alt="Night · 35.5 FPS High / 46.2 Balanced"></a><figcaption>Night · 35.5 FPS High / 46.2 Balanced</figcaption></figure>
+    </div>
+  </section>
+  <section id="baseline">
+    <div class="intro">
+      <h2>Earlier build</h2>
+      <p>See where the road disappears, how dust hides the cart and which graphics settings change the race.</p>
+    </div>
+    <nav aria-label="Captured scenes" id="picker"></nav>
+    <div class="scene">
+      <figure>
+        <a id="full" title="Open full-size game capture"><img id="shot" alt=""></a>
+        <figcaption id="caption"></figcaption>
+      </figure>
+      <div class="notes" aria-live="polite">
+        <div class="tag" id="place"></div>
+        <h3 id="title"></h3>
+        <p id="finding"></p>
+        <strong>First change to test</strong>
+        <p id="change"></p>
+        <dl>
+          <div><dt>Average FPS</dt><dd id="fps"></dd></div>
+          <div><dt>p95 frame</dt><dd id="p95"></dd></div>
+          <div><dt>Draw calls</dt><dd id="calls"></dd></div>
+          <div><dt>Over 50 ms</dt><dd id="slow"></dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="tag">01 &nbsp; / &nbsp; Race consistency</div>
+    <h2>One level, two obstacle layouts</h2>
+    <div class="compare">
+      <figure>
+        <div class="split" id="split">
+          <img src="../tools/results/run-N58NF2/low.jpg" alt="Low preset with the first log farther to the right">
+          <img class="top" src="../tools/results/run-N58NF2/control.jpg" alt="Default High preset with the log left of center">
+          <span class="left">High</span><span class="right">Low</span>
+        </div>
+        <input type="range" min="0" max="100" value="50" id="slider" aria-label="Amount of High preset visible">
+        <figcaption>Move the divider across the first log. Both shots use the same Level 1 starting camera.</figcaption>
+      </figure>
+      <div class="notes">
+        <h3>Look beyond the carts</h3>
+        <p>Switching from High to Low shifts the first log by <b>6.2 metres</b>. Vegetation and hazards share a random sequence, so changing the amount of grass also changes obstacle lanes.</p>
+        <strong>First change to test</strong>
+        <p>Give hazards their own seed. Verify that every preset leaves the same clear path through each race.</p>
+        <p class="small">High and Low use different render resolutions. Both images fill the same frame for comparison.</p>
+      </div>
+    </div>
+  </section>
+  <section>
+    <div class="tag">02 &nbsp; / &nbsp; Graphics tests</div>
+    <h2>Where to look for smoother frames</h2>
+    <p>First try cheaper shadows close to the team. The paired crowd test cut draw calls by 46% with little change in FPS. The original control also varied between runs, so treat the results as leads to verify in motion.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Shirur starting grid</th><th>Avg FPS</th><th>p95 frame</th><th>Calls</th><th>Frames &gt;50 ms</th></tr></thead>
+        <tbody>
+          <tr><td>A · Original</td><td>27.5</td><td>52.5 ms</td><td>3,396</td><td>13 / 166</td></tr>
+          <tr><td>A · Crowds within 100 m</td><td>27.4</td><td>52.7 ms</td><td>1,828</td><td>15 / 165</td></tr>
+          <tr><td>B · Original</td><td>31.0</td><td>50.8 ms</td><td>3,396</td><td>14 / 187</td></tr>
+          <tr class="emphasis"><td>B · Shadows off</td><td>39.7</td><td>31.1 ms</td><td>2,842</td><td>1 / 239</td></tr>
+          <tr><td>B · 1280 × 720 render</td><td>28.0</td><td>52.0 ms</td><td>3,396</td><td>13 / 168</td></tr>
+          <tr><td>B · HUD blur off</td><td>25.7</td><td>57.8 ms</td><td>3,396</td><td>35 / 155</td></tr>
+          <tr><td>B · Antialiasing off</td><td>21.6</td><td>54.9 ms</td><td>3,396</td><td>36 / 130</td></tr>
+          <tr><td>B · All five changes</td><td>46.1</td><td>27.2 ms</td><td>1,274</td><td>0 / 277</td></tr>
+          <tr><td>B · Original repeated</td><td>20.7</td><td>58.2 ms</td><td>3,396</td><td>58 / 125</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small">Intel UHD Graphics · Vite development build · audio disabled · 1280 × 720 desktop viewport. Frame times come from the browser clock. Lower p95 means fewer long waits. Each row covers about six seconds at the starting grid. These temporary settings were used only for diagnosis.</p>
+  </section>
+  <footer><span>Current build captures · HUD excluded</span><a href="REALISM-PLAN.md">Read the execution plan ↗</a></footer>
+</main>
+<script>
+const shots = [
+  ['Dry race','sprint','Shirur · Level 1','Dust hides the cart','The dust looks like a row of translucent balls. The nearest ones cover the wheels and compete with the obstacle.','Use a small pool of soft dust sprites tied to wheel and hoof contacts. Fade the nearest particles and leave the player silhouette clear.','22.0','58.3','3,219','35 / 133'],
+  ['Lobby','lobby','Shirur · Level 1','Give the team weight','White coats, horns and the yoke read clearly. Smooth rounded joints and flat materials make the pair look like figurines.','Refine shoulders, hocks and muzzles. Add coat variation, worn leather, woven cloth and short contact shadows under each hoof.','26.3','51.5','901','7 / 113'],
+  ['Starting grid','grid','Shirur · Level 1','Keep the road continuous','The outer lane markings vanish into the berm. Distant spectators cost almost as much to submit as nearby groups.','Fit the terrain to the road boundary. Simplify distant spectators and focus shadow detail on the team.','27.5','52.5','3,396','13 / 166'],
+  ['Monsoon','rain','Solapur · Level 29','Separate mud from hazards','The dark surface, round mud particles and puddles merge. The rider has little contrast to judge the next obstacle.','Vary soil roughness, shape puddles to the slope and give holes a broken rim. Keep a light edge on the horse and cart.','20.6','59.3','3,651','43 / 125'],
+  ['Night','night','Baramati · Level 28','Light the driving line','Floodlight cones are bright while the rail, stones and road edge fade into black. Terrain crosses the bend.','Fix road clearance first. Add soft pools of light along the bend and compare the next obstacle at racing speed.','18.7','74.2','2,229','27 / 54'],
+  ['Gulal','gulal','Kolhapur · Level 24','Make powder feel airborne','The sunset wash overwhelms the team colors. Powder appears as separate bright polygons.','Use soft drifting powder, vary opacity and preserve coat highlights and neutral shadows through the celebration.','29.2','44.2','751','1 / 123'],
+  ['Touch layout','touch','Solapur · Level 29','Protect the narrow view','The coarse mesh intrudes into the wet lane. This is the laptop rendering an 844 × 390 viewport. Physical Android speed is still unknown.','Keep lane detail when simplifying distant terrain. Check the adjusted road and controls together on a real phone.','31.9','50.9','3,626','11 / 192']
+];
+const el = id => document.getElementById(id);
+const buttons = shots.map(([name],i) => {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => show(i);
+  el('picker').append(b);
+  return b;
+});
+function show(i) {
+  const [name,id,place,title,finding,change,fps,time,calls,slow] = shots[i];
+  buttons.forEach((b,j) => b.setAttribute('aria-pressed',String(j===i)));
+  el('shot').src = el('full').href = '../tools/results/run-TOyzne/'+id+'.jpg';
+  el('shot').alt = place+' · '+name+'. '+finding;
+  const size = id==='touch' ? '844 × 390 · Laptop' : '1600 × 900 · High';
+  const duration = {night:'2.9 s',lobby:'4.3 s',gulal:'4.2 s'}[id] || '≈6 s';
+  const fields = {place,title,finding,change,fps,p95:time+' ms',calls,slow,caption:'Run A · '+size+' · '+duration+' · Open image for full size'};
+  for (const [key,value] of Object.entries(fields)) el(key).textContent = value;
+}
+el('slider').oninput = e => el('split').style.setProperty('--pos',e.target.value+'%');
+show(0);
+</script>
+</body>
+</html>

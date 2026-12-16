@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><base href="/"><title>Offline commentary checks</title></head>
+<body style="font-family:system-ui;background:#17202b;color:white;padding:2em">
+<h1>Commentary check</h1>
+<p>No audio is sent to the speakers.</p>
+<pre role="status">Decoding the game recordings…</pre>
+<script type="module">
+import { SharyatAudio } from '/src/audio/SharyatAudio.js';
+import { REAL_DIALOGUES, VOICE_STYLES } from '/src/audio/RealDialogues.js';
+const status = document.querySelector('pre');
+const rate = 48000;
+const db = x => (20*Math.log10(x)).toFixed(1);
+async function render(clip, style, buffer) {
+  const engine = new SharyatAudio();
+  const ctx = engine.ctx = new OfflineAudioContext(1, Math.ceil(rate*(buffer.duration+.15)),rate);
+  engine._connectMixer();
+  engine.decodedBuffers.set(clip.id,buffer);
+  const played = await engine.playRealDialogue(clip,{styleOverride:style.id});
+  if (!played) throw Error('Playback failed for '+clip.id);
+  const result = (await ctx.startRendering()).getChannelData(0);
+  clearTimeout(engine.duckReleaseTimer);
+  let peak = 0;
+  for(const x of result) peak=Math.max(peak,Math.abs(x));
+  if (!Number.isFinite(peak) || peak < .02 || peak >= .96 || result[0] || Math.abs(result.at(-1))>.0002) {
+    throw Error('Invalid output on '+clip.id+' '+style.id+' peak '+peak);
+  }
+  return peak;
+}
+try {
+  const decoder = new OfflineAudioContext(1,rate,rate);
+  const peaks = VOICE_STYLES.map(()=>0);
+  let count=0;
+  for (const clip of REAL_DIALOGUES) {
+    const res = await fetch(clip.file);
+    if (!res.ok) throw Error(clip.file);
+    const buffer = await decoder.decodeAudioData(await res.arrayBuffer());
+    for(const [index,style] of VOICE_STYLES.entries()) {
+      peaks[index]=Math.max(peaks[index],await render(clip,style,buffer));
+      status.textContent = 'Checked '+(++count)+' / 64';
+    }
+  }
+  status.textContent='PASS · '+count+' voice renders\n'+VOICE_STYLES.map((s,i)=>s.label+'   '+db(peaks[i])+' dBFS peak').join('\n');
+} catch(err) {status.textContent='FAIL · '+err.message; console.error(err)}
+</script></body></html>

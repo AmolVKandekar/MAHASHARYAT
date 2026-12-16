@@ -1,0 +1,45 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+*.log
+npm-debug.log*
+
+# Local environment & signing secrets (NEVER commit!)
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pem
+android/local.properties
+android/key.properties
+android/app/google-services.json
+
+# Compiled installers, bundles & promotional video exports (attach to GitHub Releases)
+*.apk
+*.aab
+*.exe
+reels/
+
+# Android Gradle & Capacitor generated outputs
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/res/xml/config.xml
+android/capacitor-cordova-android-plugins/
+
+# Local caches, backups & transient audit captures
+tools/build-cache/
+tools/backups/
+tools/results/
+__pycache__/
+*.pyc
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
