@@ -15,6 +15,20 @@ import { SharyatAudio } from './audio/SharyatAudio.js';
 import { VOICE_STYLES, REAL_DIALOGUES, DIALOGUE_GROUPS } from './audio/RealDialogues.js';
 import { SettingsManager, GRAPHICS_PRESETS } from './game/SettingsManager.js';
 import {
+  KEY_GROUPS,
+  KEY_ACTIONS,
+  KEY_PRESETS,
+  DISALLOWED_CODES,
+  getDefaultKeyBindings,
+  normalizeKeyBindings,
+  buildPresetBindings,
+  matchesBinding,
+  isAnyHeld,
+  formatActionKeys,
+  assignKeySlot,
+  isBoundGameplayKey,
+} from './game/KeyBindings.js';
+import {
   DIFFICULTY_TIERS,
   DIFFICULTY_PRESETS,
   SEASONS,
@@ -86,6 +100,29 @@ const keys = new Set();
 let prevBoostPressed = false;
 let voiceToastTimer = null;
 let actionPopupTimer = null;
+let countdownHideTimer = null;
+let returnToFinishModal = false;
+let listeningKeyTarget = null; // { actionId, slotIndex } | null
+
+function getBindings() {
+  return normalizeKeyBindings(settings.get('keyBindings'));
+}
+
+function clearCountdownHideTimer() {
+  if (countdownHideTimer !== null) {
+    clearTimeout(countdownHideTimer);
+    countdownHideTimer = null;
+  }
+}
+
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => (
+    ch === '&' ? '&amp;' :
+    ch === '<' ? '&lt;' :
+    ch === '>' ? '&gt;' :
+    ch === '"' ? '&quot;' : '&#39;'
+  ));
+}
 
 // Android / Mobile Touch Detection & Multi-Touch Input State
 function detectMobileTouch() {
@@ -139,6 +176,25 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
+
+let contextLost = false;
+renderer.domElement.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  contextLost = true;
+  if (!state.isPaused && ['racing', 'countdown'].includes(state.gamePhase)) setPaused(true);
+  showActionPopup('Graphics paused — restoring view...', true);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  contextLost = false;
+  syncResolution();
+  if (state.activePlayground) {
+    const midRace = ['racing', 'countdown', 'celebrating', 'replay'].includes(state.gamePhase);
+    const saved = midRace ? snapshotRacers() : null;
+    rebuildPlaygroundWorld();
+    if (saved) restoreRacers(saved);
+  }
+  showActionPopup('Graphics restored!');
+});
 
 const scene = new THREE.Scene();
 
@@ -403,6 +459,12 @@ const ui = {
   btnResetSettings: document.getElementById('btn-reset-settings'),
   settingsTabs: document.getElementById('settings-tabs'),
   settingsBody: document.getElementById('settings-body'),
+
+  // Dynamic Key Hint Elements
+  lobbyKeyHint: document.getElementById('lobby-key-hint'),
+  hudBoostKey: document.getElementById('hud-boost-key'),
+  hudControlsHint: document.getElementById('hud-controls-hint'),
+  sbKeyLabel: document.getElementById('sb-key-label'),
 };
 
 const voiceEqSpans = ui.voiceEqBars ? [...ui.voiceEqBars.querySelectorAll('i')] : [];
@@ -495,7 +557,59 @@ function showActionPopup(text, isWarn = false) {
 // Sync All Lobby, Profile, Inventory & In-Game HUD
 // ---------------------------------------------------------------------------
 
+function syncKeyHints() {
+  const b = getBindings();
+  const kRun = formatActionKeys(b, 'throttle', '/');
+  const kLeft = formatActionKeys(b, 'steerLeft', '/');
+  const kRight = formatActionKeys(b, 'steerRight', '/');
+  const kBoost = formatActionKeys(b, 'boost', '/');
+  const kJump = formatActionKeys(b, 'jump', '/');
+  const kNitro = formatActionKeys(b, 'nitro', '/');
+  const kStyle = formatActionKeys(b, 'voiceStyle', '/');
+  const kHype = formatActionKeys(b, 'hype', '/');
+  const kStart = formatActionKeys(b, 'start', '/');
+
+  if (ui.lobbyKeyHint) {
+    ui.lobbyKeyHint.innerHTML =
+      `<span>🖱️ Drag to rotate 360°</span>` +
+      `<span class="sep">•</span><span><kbd>${escapeHtml(kJump)}</kbd> Jump</span>` +
+      `<span class="sep">•</span><span><kbd>${escapeHtml(kNitro)}</kbd> Nitro</span>` +
+      `<span class="sep">•</span><span><kbd>${escapeHtml(kStyle)}</kbd> Voice Style</span>` +
+      `<span class="sep">•</span><span><kbd>${escapeHtml(kHype)}</kbd> Hype</span>` +
+      `<span class="sep">•</span><span><kbd>${escapeHtml(kStart)}</kbd> Start</span>`;
+  }
+  if (ui.hudBoostKey) {
+    ui.hudBoostKey.textContent = `(${kBoost.toUpperCase()})`;
+  }
+  if (ui.hudControlsHint) {
+    ui.hudControlsHint.innerHTML =
+      `<kbd>${escapeHtml(kRun)}</kbd> Run &nbsp; ` +
+      `<kbd>${escapeHtml(kLeft)}/${escapeHtml(kRight)}</kbd> Steer &nbsp; ` +
+      `<kbd>${escapeHtml(kBoost)}</kbd> Boost &nbsp; ` +
+      `<kbd>${escapeHtml(kNitro)}</kbd> Nitro &nbsp; ` +
+      `<kbd>${escapeHtml(kJump)}</kbd> Jump &nbsp; ` +
+      `<kbd>${escapeHtml(kStyle)}</kbd> Style &nbsp; ` +
+      `<kbd>${escapeHtml(kHype)}</kbd> Hype`;
+  }
+  if (ui.hudJumpStatus && (!state.player || !state.player.isAirborne)) {
+    ui.hudJumpStatus.textContent = kJump.toUpperCase();
+  }
+  if (ui.btnHudJump) {
+    ui.btnHudJump.title = `Jump over road holes, stones & hurdles (${kJump})`;
+  }
+  if (ui.btnHudNitro) {
+    ui.btnHudNitro.title = `Ignite Timed Nitro Overdrive (${kNitro})`;
+  }
+  if (ui.sbKeyLabel) {
+    ui.sbKeyLabel.innerHTML = `🎛️ SELECT UNIQUE VOICE BROADCAST STYLE (KEY: <kbd>${escapeHtml(kStyle)}</kbd> • HYPE: <kbd>${escapeHtml(kHype)}</kbd>)`;
+  }
+  if (ui.btnSkipCelebration) {
+    ui.btnSkipCelebration.title = `Skip Celebration (${kBoost} / Enter / Esc)`;
+  }
+}
+
 function syncAllUI() {
+  syncKeyHints();
   const lvCfg = state.levelConfig || getLevelConfig(state.level, state.difficultyPreset, state.seasonOverride);
   const pg = PLAYGROUNDS[state.playgroundIndex];
   const season = lvCfg.season;
@@ -630,9 +744,10 @@ function renderProfileModal() {
   ui.inpPlayerName.value = profile.playerName;
   ui.inpTeamName.value = profile.teamName;
 
-  ui.selDistrict.innerHTML = MAHARASHTRA_DISTRICTS.map(
-    (d) => `<option value="${d}" ${d === profile.district ? 'selected' : ''}>${d}</option>`
-  ).join('');
+  ui.selDistrict.innerHTML = MAHARASHTRA_DISTRICTS.map((d) => {
+    const safe = escapeHtml(d);
+    return `<option value="${safe}" ${d === profile.district ? 'selected' : ''}>${safe}</option>`;
+  }).join('');
 
   ui.avatarPicker.innerHTML = '';
   AVATAR_OPTIONS.forEach((em) => {
@@ -937,19 +1052,68 @@ function rebuildRacers() {
   ui.markerAi3.classList.toggle('hidden', totalCarts < 4);
 }
 
-function rebuildRacersPreservePos() {
-  const prev = state.racers.map((r) => ({ dist: r.distance, lat: r.lateral, speed: r.speed }));
-  rebuildRacers();
+function snapshotRacers() {
+  return state.racers.map((r) => ({
+    oldRef: r,
+    distance: r.distance,
+    lateral: r.lateral,
+    lateralVel: r.lateralVel,
+    speed: r.speed,
+    stamina: r.stamina,
+    nitroCharge: r.nitroCharge,
+    nitroActive: r.nitroActive,
+    nitroTimeLeft: r.nitroTimeLeft,
+    isAirborne: r.isAirborne,
+    jumpY: r.jumpY,
+    jumpVel: r.jumpVel,
+    stumbleTimer: r.stumbleTimer,
+    motionTime: r.motionTime,
+    finished: r.finished,
+    finishTime: r.finishTime,
+    celebrating: r.celebrating,
+  }));
+}
+
+function restoreRacers(prev) {
   if (!state.activePlayground) return;
   const track = state.activePlayground.track;
+  const remap = new Map();
   state.racers.forEach((r, i) => {
-    if (prev[i]) {
-      r.distance = prev[i].dist;
-      r.lateral = prev[i].lat;
-      r.speed = prev[i].speed;
-      r.syncTransformToTrack(track);
-    }
+    const p = prev[i];
+    if (!p) return;
+    remap.set(p.oldRef, r);
+    r.distance = p.distance;
+    r.lateral = p.lateral;
+    r.lateralVel = p.lateralVel;
+    r.speed = p.speed;
+    r.stamina = p.stamina;
+    r.nitroCharge = p.nitroCharge;
+    r.nitroActive = p.nitroActive;
+    r.nitroTimeLeft = p.nitroTimeLeft;
+    r.isAirborne = p.isAirborne;
+    r.jumpY = p.jumpY;
+    r.jumpVel = p.jumpVel;
+    r.stumbleTimer = p.stumbleTimer;
+    r.motionTime = p.motionTime;
+    r.finished = p.finished;
+    r.finishTime = p.finishTime;
+    r.celebrating = p.celebrating;
+    r.syncTransformToTrack(track);
   });
+  for (const obs of state.activePlayground.obstacles) {
+    if (!obs?.resolvedBy || obs.resolvedBy.size === 0) continue;
+    const nextResolved = new Set();
+    for (const ref of obs.resolvedBy) {
+      if (remap.has(ref)) nextResolved.add(remap.get(ref));
+    }
+    obs.resolvedBy = nextResolved;
+  }
+}
+
+function rebuildRacersPreservePos() {
+  const prev = snapshotRacers();
+  rebuildRacers();
+  restoreRacers(prev);
 }
 
 // ---------------------------------------------------------------------------
@@ -1070,6 +1234,8 @@ gallery.addEventListener('click', e => {
 });
 
 function enterLobbyMode() {
+  clearCountdownHideTimer();
+  returnToFinishModal = false;
   audio.resetCommentary();
   leaveGallery();
   if (pendingWorldRebuild) rebuildPlaygroundWorld();
@@ -1122,6 +1288,8 @@ function enterLobbyMode() {
 }
 
 function enterExploreMode() {
+  clearCountdownHideTimer();
+  returnToFinishModal = false;
   audio.resetCommentary();
   leaveGallery();
   if (pendingWorldRebuild) rebuildPlaygroundWorld();
@@ -1175,6 +1343,11 @@ function enterExploreMode() {
 }
 
 function startRace() {
+  clearCountdownHideTimer();
+  returnToFinishModal = false;
+  if (document.activeElement && !isTypingInInput() && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   leaveGallery();
   if (pendingWorldRebuild) rebuildPlaygroundWorld();
   audio.unlock();
@@ -1455,7 +1628,7 @@ function startGulalCelebration(previewMode = false) {
   let earnedCoins = lvCfg.coinReward;
   if (!previewMode) {
     res = career.recordResult(state.level, playerRank, finishSec, state.raceMode);
-    if (playerRank === 1 && lvCfg.season.rain) {
+    if (playerRank === 1 && state.activePlayground?.config?.props?.rain) {
       profile.stats.rainyWins = (profile.stats.rainyWins || 0) + 1;
     }
     profile.recordRaceFinish({ rank: playerRank, time: finishSec, pgId: pg.id });
@@ -1576,6 +1749,11 @@ function finishCelebrationAndShowPodium() {
     ui.finishUnlockBanner.classList.remove('hidden');
     ui.btnNextLevel.textContent = '👑 Replay Level 100';
     ui.btnNextLevel.disabled = false;
+  } else if (state.level === 100 && !res.passed) {
+    ui.finishUnlockBanner.textContent = `Finish #${res.passRank} to become Mahasharyat Samrat!`;
+    ui.finishUnlockBanner.classList.remove('hidden');
+    ui.btnNextLevel.textContent = '🔒 Win Level 100';
+    ui.btnNextLevel.disabled = true;
   } else {
     ui.finishUnlockBanner.textContent = `Finish #${res.passRank} or better to unlock Level ${state.level + 1}!`;
     ui.finishUnlockBanner.classList.remove('hidden');
@@ -1603,7 +1781,7 @@ function finishCelebrationAndShowPodium() {
         : `${Math.round((r.distance / state.activePlayground.track.raceLength) * 100)}%`;
       return `
         <div class="board-row ${r.isPlayer ? 'is-player' : ''}">
-          <span>#${idx + 1} &nbsp; ${r.team.name}</span>
+          <span>#${idx + 1} &nbsp; ${escapeHtml(r.team.name)}</span>
           <span>${timeStr}</span>
         </div>
       `;
@@ -1646,7 +1824,8 @@ function updateHUD() {
     ui.hudNitroLabel.textContent = `${chg}%`;
     ui.hudNitroFill.style.width = `${chg}%`;
     const isReady = chg >= 35;
-    ui.hudNitroHint.textContent = isReady ? 'READY! PRESS N / SHIFT' : 'CHARGING (35% MIN)';
+    const kNitroLabel = formatActionKeys(getBindings(), 'nitro', ' / ').toUpperCase();
+    ui.hudNitroHint.textContent = isReady ? `READY! PRESS ${kNitroLabel}` : 'CHARGING (35% MIN)';
     ui.btnHudNitro.classList.toggle('ready', isReady);
     ui.btnHudNitro.classList.remove('firing');
 
@@ -1657,7 +1836,9 @@ function updateHUD() {
   }
 
   ui.btnHudJump.classList.toggle('airborne', state.player.isAirborne);
-  ui.hudJumpStatus.textContent = state.player.isAirborne ? 'AIRBORNE! 🦘' : 'CAPS LOCK';
+  ui.hudJumpStatus.textContent = state.player.isAirborne
+    ? 'AIRBORNE! 🦘'
+    : formatActionKeys(getBindings(), 'jump', ' / ').toUpperCase();
   ui.touchJump.classList.toggle('airborne', state.player.isAirborne);
 
   if (state.gamePhase === 'racing' || state.gamePhase === 'countdown') {
@@ -1701,14 +1882,17 @@ function isTypingInInput() {
 }
 
 function getPlayerInput() {
-  const autoGas = isTouchMode && touchInput.autoRun && !touchInput.brake;
-  const throttle = keys.has('KeyW') || keys.has('ArrowUp') || autoGas || touchInput.haak ? 1 : 0;
-  const brake = keys.has('KeyS') || keys.has('ArrowDown') || touchInput.brake;
+  const b = getBindings();
+  const autoGas =
+    (isTouchMode && touchInput.autoRun && !touchInput.brake) ||
+    (!isTouchMode && settings.get('autoRunDesktop') && !isAnyHeld(b, 'brake', keys));
+  const throttle = isAnyHeld(b, 'throttle', keys) || autoGas || touchInput.haak ? 1 : 0;
+  const brake = isAnyHeld(b, 'brake', keys) || touchInput.brake;
   let steer = touchInput.steerAxis || 0;
-  if (keys.has('KeyA') || keys.has('ArrowLeft') || touchInput.left) steer = -1;
-  if (keys.has('KeyD') || keys.has('ArrowRight') || touchInput.right) steer = 1;
+  if (isAnyHeld(b, 'steerLeft', keys) || touchInput.left) steer = -1;
+  if (isAnyHeld(b, 'steerRight', keys) || touchInput.right) steer = 1;
   steer = THREE.MathUtils.clamp(steer, -1, 1);
-  const boost = keys.has('Space') || touchInput.haak;
+  const boost = isAnyHeld(b, 'boost', keys) || touchInput.haak;
 
   if (boost && !prevBoostPressed && state.gamePhase === 'racing') {
     audio.playBoostSnap(state.raceMode);
@@ -1726,9 +1910,58 @@ function getPlayerInput() {
 }
 
 window.addEventListener('keydown', (e) => {
+  // Interactive key remapping capture runs first inside Settings -> Keys
+  if (listeningKeyTarget && !ui.settingsModal.classList.contains('hidden')) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (e.code === 'Escape') {
+      listeningKeyTarget = null;
+      renderSettingsModal();
+      return;
+    }
+    if (DISALLOWED_CODES.has(e.code)) {
+      showActionPopup('That key is reserved by the system', true);
+      return;
+    }
+    const { actionId, slotIndex } = listeningKeyTarget;
+    const { bindings: nextBindings, clearedFrom } = assignKeySlot(getBindings(), actionId, slotIndex, e.code);
+    settings.set('keyBindings', nextBindings);
+    listeningKeyTarget = null;
+    if (document.activeElement && typeof document.activeElement.blur === 'function') {
+      document.activeElement.blur();
+    }
+    syncKeyHints();
+    renderSettingsModal();
+    const act = KEY_ACTIONS.find((a) => a.id === actionId);
+    const label = formatActionKeys({ tmp: [e.code] }, 'tmp');
+    showActionPopup(
+      clearedFrom
+        ? `⌨️ ${act?.label}: ${label} (moved from ${clearedFrom})`
+        : `⌨️ ${act?.label}: ${label}`
+    );
+    return;
+  }
+
   if (document.querySelector('dialog[open]')) return;
-  if (!ui.settingsModal.classList.contains('hidden')) {
-    if (e.code === 'Escape') ui.btnCloseSettings.click();
+  const anyOverlayOpen =
+    state.isPaused ||
+    !ui.pauseModal.classList.contains('hidden') ||
+    !ui.profileModal.classList.contains('hidden') ||
+    !ui.inventoryModal.classList.contains('hidden') ||
+    !ui.missionsModal.classList.contains('hidden') ||
+    !ui.levelsModal.classList.contains('hidden') ||
+    !ui.mapsModal.classList.contains('hidden') ||
+    !ui.soundboardModal.classList.contains('hidden') ||
+    !ui.settingsModal.classList.contains('hidden');
+  if (anyOverlayOpen) {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      window.onAndroidBackPressed();
+    } else if (!e.repeat && state.isPaused && ui.settingsModal.classList.contains('hidden') && matchesBinding(getBindings(), 'pause', e.code)) {
+      e.preventDefault();
+      setPaused(false);
+    }
     return;
   }
   if (isTypingInInput()) return;
@@ -1736,10 +1969,13 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') enterLobbyMode();
     return;
   }
+
+  const b = getBindings();
   audio.unlock();
   keys.add(e.code);
 
-  if (['replay','celebrating'].includes(state.gamePhase) && (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape')) {
+  if (['replay', 'celebrating'].includes(state.gamePhase) &&
+      (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || matchesBinding(b, 'boost', e.code) || matchesBinding(b, 'start', e.code))) {
     e.preventDefault();
     finishCelebrationAndShowPodium();
     return;
@@ -1747,40 +1983,43 @@ window.addEventListener('keydown', (e) => {
 
   if (state.gamePhase === 'replay' || state.gamePhase === 'celebrating') return;
 
-  if (e.code === 'Space' && state.gamePhase === 'racing') {
+  if (state.gamePhase === 'racing' && (isBoundGameplayKey(b, e.code) || e.code === 'Space' || e.code.startsWith('Arrow'))) {
     e.preventDefault();
   }
 
-  // CAPS LOCK -> JUMP OVER HOLES, STONES, LOGS & HAY BALES!
-  if (e.code === 'CapsLock') {
+  if (e.repeat) return;
+
+  if (matchesBinding(b, 'jump', e.code)) {
     e.preventDefault();
     triggerPlayerJump();
     return;
   }
 
-  // N or Shift -> IGNITE TIMED NITRO SURGE!
-  if ((e.code === 'KeyN' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && state.gamePhase === 'racing') {
+  if (matchesBinding(b, 'nitro', e.code) && state.gamePhase === 'racing') {
+    e.preventDefault();
     triggerPlayerNitro();
     return;
   }
 
-  if (e.code === 'Enter' && state.gamePhase === 'lobby') {
+  if (matchesBinding(b, 'start', e.code) && state.gamePhase === 'lobby') {
+    e.preventDefault();
     startRace();
-  } else if (e.code === 'Escape') {
+  } else if (e.code === 'Escape' || (matchesBinding(b, 'pause', e.code) && (state.gamePhase === 'racing' || state.gamePhase === 'countdown'))) {
+    e.preventDefault();
     window.onAndroidBackPressed();
-  } else if (e.code === 'KeyC' && state.gamePhase !== 'lobby') {
+  } else if (matchesBinding(b, 'camera', e.code) && state.gamePhase !== 'lobby') {
     cycleCameraMode();
-  } else if (e.code === 'KeyR' && (state.gamePhase === 'racing' || state.gamePhase === 'finished')) {
+  } else if (matchesBinding(b, 'restart', e.code) && (state.gamePhase === 'racing' || state.gamePhase === 'finished')) {
     startRace();
-  } else if (e.code === 'KeyM') {
+  } else if (matchesBinding(b, 'mode', e.code)) {
     setRaceMode(state.raceMode === 'bailgada' ? 'ghodabail' : 'bailgada');
-  } else if (e.code === 'KeyV') {
+  } else if (matchesBinding(b, 'voiceStyle', e.code)) {
     const next = audio.cycleVoiceStyle();
     syncAllUI();
     showActionPopup(`${next.icon} VOICE STYLE: ${next.label}`);
-    audio.playRealDialogue('11_dj_aawaz', { priority: true });
+    audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
     if (!ui.soundboardModal.classList.contains('hidden')) renderSoundboardModal();
-  } else if (e.code === 'KeyH') {
+  } else if (matchesBinding(b, 'hype', e.code)) {
     audio.triggerHypeCall();
   } else if (e.code.startsWith('Digit')) {
     const digit = parseInt(e.code.replace('Digit', ''), 10);
@@ -1794,6 +2033,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 function closeAllModals() {
+  listeningKeyTarget = null;
   ui.profileModal.classList.add('hidden');
   ui.inventoryModal.classList.add('hidden');
   ui.missionsModal.classList.add('hidden');
@@ -1981,7 +2221,7 @@ function renderSettingsModal() {
       (v) => {
         audio.setVoiceStyle(v);
         syncAllUI();
-        audio.playRealDialogue('11_dj_aawaz', { priority: true });
+        audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
       }
     );
     addToggleRow(
@@ -1991,11 +2231,23 @@ function renderSettingsModal() {
       (v) => { audio.setRealClipsOnly(v); }
     );
   } else if (tab === 'vehicle') {
-    const layoutRow = document.createElement('div');
-    layoutRow.className = 'set-row';
-    layoutRow.innerHTML = '<div class="set-info"><strong>Touch controls</strong><small>Move and resize each button on the race screen</small></div><button id="edit-layout">Adjust buttons</button>';
-    layoutRow.querySelector('button').onclick = () => touchLayout.open();
-    body.appendChild(layoutRow);
+    if (isTouchMode) {
+      const layoutRow = document.createElement('div');
+      layoutRow.className = 'set-row';
+      layoutRow.innerHTML = '<div class="set-info"><strong>Touch controls</strong><small>Move and resize each button on the race screen</small></div><button id="edit-layout">Adjust buttons</button>';
+      layoutRow.querySelector('button').onclick = () => touchLayout.open();
+      body.appendChild(layoutRow);
+    } else {
+      const keysRow = document.createElement('div');
+      keysRow.className = 'set-row';
+      keysRow.innerHTML = '<div class="set-info"><strong>Keyboard Controls (Windows / PC)</strong><small>Change Space, Jump, Nitro, WASD, Arrows &amp; hotkeys as you like</small></div><button id="open-keys-tab">⌨️ Customize Keys</button>';
+      keysRow.querySelector('button').onclick = () => {
+        listeningKeyTarget = null;
+        state.activeSettingsTab = 'keys';
+        renderSettingsModal();
+      };
+      body.appendChild(keysRow);
+    }
     addSegRow(
       'Active Vehicle / Sharyat Mode',
       'Switch between 2 Khillar Bulls (Bailgada) or Horse + Bull (Ghoda-Bail)',
@@ -2038,30 +2290,163 @@ function renderSettingsModal() {
         showActionPopup(`🛣️ TRACK LENGTH UPDATED!`);
       }
     );
-    addToggleRow(
-      'Android Auto-Run Sprint',
-      'Automatically sprint on touchscreens so thumbs focus on Steer + J/N/B',
-      settings.get('autoRunTouch'),
-      (v) => { settings.set('autoRunTouch', v); applyLiveSettings(false); }
-    );
-    addSegRow(
-      'Android Button Size (J / N / B)',
-      'Adjust touch button scale for your thumb comfort',
-      [
-        { value: 0.85, label: 'Small' },
-        { value: 1.0, label: 'Compact (Default)' },
-        { value: 1.18, label: 'Large' },
-      ],
-      settings.get('touchScale'),
-      (v) => { settings.set('touchScale', v); applyLiveSettings(false); }
-    );
-    addToggleRow(
-      'Haptic Vibration Feedback',
-      'Tactile rumble on jumps, Nitro ignition & Gulal victory',
-      settings.get('hapticsEnabled'),
-      (v) => { settings.set('hapticsEnabled', v); }
-    );
+    if (isTouchMode) {
+      addToggleRow(
+        'Android Auto-Run Sprint',
+        'Automatically sprint on touchscreens so thumbs focus on Steer + J/N/B',
+        settings.get('autoRunTouch'),
+        (v) => { settings.set('autoRunTouch', v); applyLiveSettings(false); }
+      );
+      addSegRow(
+        'Android Button Size (J / N / B)',
+        'Adjust touch button scale for your thumb comfort',
+        [
+          { value: 0.85, label: 'Small' },
+          { value: 1.0, label: 'Compact (Default)' },
+          { value: 1.18, label: 'Large' },
+        ],
+        settings.get('touchScale'),
+        (v) => { settings.set('touchScale', v); applyLiveSettings(false); }
+      );
+      addToggleRow(
+        'Haptic Vibration Feedback',
+        'Tactile rumble on jumps, Nitro ignition & Gulal victory',
+        settings.get('hapticsEnabled'),
+        (v) => { settings.set('hapticsEnabled', v); }
+      );
+    } else {
+      addToggleRow(
+        'Auto-Run (Hands-Free Throttle)',
+        'Sprint automatically on Windows so you only steer, boost, jump & trigger Nitro',
+        settings.get('autoRunDesktop'),
+        (v) => { settings.set('autoRunDesktop', v); }
+      );
+    }
+  } else if (tab === 'keys') {
+    const bindings = getBindings();
+    const toolbar = document.createElement('div');
+    toolbar.className = 'kb-toolbar';
+    const presetsWrap = document.createElement('div');
+    presetsWrap.className = 'kb-presets';
+    Object.entries(KEY_PRESETS).forEach(([pid, preset]) => {
+      const pb = document.createElement('button');
+      pb.type = 'button';
+      pb.className = 'kb-preset-btn';
+      pb.textContent = preset.label;
+      pb.title = preset.desc;
+      pb.addEventListener('click', () => {
+        listeningKeyTarget = null;
+        settings.set('keyBindings', buildPresetBindings(pid));
+        syncKeyHints();
+        renderSettingsModal();
+        showActionPopup(`⌨️ PRESET: ${preset.label.toUpperCase()}`);
+      });
+      presetsWrap.appendChild(pb);
+    });
+    const resetKeysBtn = document.createElement('button');
+    resetKeysBtn.type = 'button';
+    resetKeysBtn.className = 'kb-preset-btn';
+    resetKeysBtn.textContent = '↺ Reset Keys';
+    resetKeysBtn.addEventListener('click', () => {
+      listeningKeyTarget = null;
+      settings.set('keyBindings', getDefaultKeyBindings());
+      syncKeyHints();
+      renderSettingsModal();
+      showActionPopup('↺ KEYBOARD KEYS RESET!');
+    });
+    presetsWrap.appendChild(resetKeysBtn);
+    toolbar.appendChild(presetsWrap);
+
+    const tip = document.createElement('div');
+    tip.className = 'kb-tip';
+    tip.textContent = listeningKeyTarget
+      ? 'Press any key to assign • Esc cancels'
+      : 'Click any slot to remap • × or Right-Click clears';
+    toolbar.appendChild(tip);
+    body.appendChild(toolbar);
+
+    KEY_GROUPS.forEach((grp) => {
+      const gTitle = document.createElement('div');
+      gTitle.className = 'kb-group-title';
+      gTitle.textContent = grp.label;
+      body.appendChild(gTitle);
+
+      KEY_ACTIONS.filter((a) => a.group === grp.id).forEach((act) => {
+        const pair = bindings[act.id] || [null, null];
+        const row = document.createElement('div');
+        row.className = 'kb-row';
+        row.innerHTML = `<div class="set-info"><strong>${escapeHtml(act.label)}</strong><small>${escapeHtml(act.marathi)}</small></div><div class="kb-slots"></div>`;
+        const slotsEl = row.querySelector('.kb-slots');
+
+        [0, 1].forEach((slotIdx) => {
+          const wrap = document.createElement('div');
+          wrap.className = 'kb-slot-wrap';
+          const code = pair[slotIdx];
+          const isListening = listeningKeyTarget?.actionId === act.id && listeningKeyTarget?.slotIndex === slotIdx;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `kb-key-btn ${isListening ? 'listening' : ''} ${!code && !isListening ? 'unbound' : ''}`;
+          btn.textContent = isListening ? 'Press key...' : (code ? formatActionKeys({ tmp: [code] }, 'tmp') : (slotIdx === 0 ? 'Unbound' : '+ Alt'));
+          btn.title = slotIdx === 0 ? 'Primary key (click to change)' : 'Alternate key (click to add/change)';
+          btn.addEventListener('click', (ev) => {
+            ev.currentTarget.blur();
+            listeningKeyTarget = isListening ? null : { actionId: act.id, slotIndex: slotIdx };
+            renderSettingsModal();
+          });
+          btn.addEventListener('contextmenu', (ev) => {
+            ev.preventDefault();
+            if (!code) return;
+            const { bindings: next } = assignKeySlot(getBindings(), act.id, slotIdx, null);
+            settings.set('keyBindings', next);
+            listeningKeyTarget = null;
+            syncKeyHints();
+            renderSettingsModal();
+          });
+          wrap.appendChild(btn);
+
+          if (code && !isListening) {
+            const clr = document.createElement('button');
+            clr.type = 'button';
+            clr.className = 'kb-clear-btn';
+            clr.textContent = '×';
+            clr.title = 'Clear key';
+            clr.addEventListener('click', () => {
+              const { bindings: next } = assignKeySlot(getBindings(), act.id, slotIdx, null);
+              settings.set('keyBindings', next);
+              listeningKeyTarget = null;
+              syncKeyHints();
+              renderSettingsModal();
+            });
+            wrap.appendChild(clr);
+          }
+          slotsEl.appendChild(wrap);
+        });
+        body.appendChild(row);
+      });
+    });
   } else {
+    if (!isTouchMode) {
+      const isFull = Boolean(document.fullscreenElement);
+      addSegRow(
+        'Windows Display Mode',
+        'Switch between resizable Windowed mode and borderless Fullscreen',
+        [
+          { value: 'windowed', label: '🪟 Windowed' },
+          { value: 'fullscreen', label: '⛶ Fullscreen' },
+        ],
+        isFull ? 'fullscreen' : 'windowed',
+        (v) => {
+          if ((v === 'fullscreen') !== Boolean(document.fullscreenElement)) toggleFullscreen();
+        }
+      );
+      addToggleRow(
+        'Pause When Switching Windows (Alt+Tab)',
+        'Automatically pause active race & mute audio when the window loses focus',
+        settings.get('pauseOnBlur'),
+        (v) => { settings.set('pauseOnBlur', v); }
+      );
+    }
     addSegRow(
       'Default Race Camera Angle',
       'Preferred camera perspective when launching from Phata',
@@ -2144,7 +2529,7 @@ function renderSoundboardModal() {
       showActionPopup(`${st.icon} STYLE: ${st.label}`);
       // Instant signature preview so player immediately hears the unique DSP style!
       const previewId = st.id === 'dj_drop' ? '11_dj_aawaz' : st.id === 'pa_horn' ? '02_naad_ekach' : st.id === 'tv_studio' ? '04_mahasangram' : '01_shivaji_jay';
-      audio.playRealDialogue(previewId, { priority: true });
+      audio.playRealDialogue(previewId, { priority: true, allowRepeat: true });
     });
     ui.voiceStylesGrid.appendChild(card);
   });
@@ -2190,7 +2575,7 @@ function renderSoundboardModal() {
         audio.setVoicesEnabled(true);
         syncAllUI();
       }
-      audio.playRealDialogue(dlg, { priority: true });
+      audio.playRealDialogue(dlg, { priority: true, allowRepeat: true });
       haptic(14);
     });
     ui.dialoguePadsGrid.appendChild(pad);
@@ -2265,10 +2650,22 @@ ui.btnResetStats.addEventListener('click', () => {
   }
 });
 
-ui.lobbyOpenInventory.addEventListener('click', openInventoryModal);
-ui.btnOpenInvHud.addEventListener('click', openInventoryModal);
-ui.btnFinishInv.addEventListener('click', () => { ui.finishModal.classList.add('hidden'); openInventoryModal(); });
-ui.btnCloseInventory.addEventListener('click', () => ui.inventoryModal.classList.add('hidden'));
+ui.lobbyOpenInventory.addEventListener('click', () => { returnToFinishModal = false; openInventoryModal(); });
+ui.btnOpenInvHud.addEventListener('click', () => { returnToFinishModal = false; openInventoryModal(); });
+ui.btnFinishInv.addEventListener('click', () => {
+  returnToFinishModal = true;
+  ui.finishModal.classList.add('hidden');
+  openInventoryModal();
+});
+ui.btnCloseInventory.addEventListener('click', () => {
+  ui.inventoryModal.classList.add('hidden');
+  if (returnToFinishModal && state.gamePhase === 'finished') {
+    returnToFinishModal = false;
+    ui.finishModal.classList.remove('hidden');
+  } else {
+    returnToFinishModal = false;
+  }
+});
 ui.chkUnlockGear.addEventListener('change', (e) => {
   inventory.setUnlockAllGear(e.target.checked);
   renderInventoryModal();
@@ -2301,19 +2698,23 @@ ui.btnPauseSettings.addEventListener('click', () => {
   openSettingsModal();
 });
 ui.btnCloseSettings.addEventListener('click', () => {
+  listeningKeyTarget = null;
   ui.settingsModal.classList.add('hidden');
   if (state.isPaused && (state.gamePhase === 'racing' || state.gamePhase === 'countdown')) {
     ui.pauseModal.classList.remove('hidden');
   }
 });
 ui.btnResetSettings.addEventListener('click', () => {
+  listeningKeyTarget = null;
   settings.resetDefaults();
   applyLiveSettings(true);
+  syncKeyHints();
   renderSettingsModal();
   showActionPopup('↺ SETTINGS RESET TO DEFAULTS!');
 });
 ui.settingsTabs.querySelectorAll('.set-tab').forEach((btn) => {
   btn.addEventListener('click', () => {
+    listeningKeyTarget = null;
     state.activeSettingsTab = btn.dataset.tab;
     renderSettingsModal();
   });
@@ -2365,8 +2766,8 @@ ui.btnLvUp.addEventListener('click', () => {
 });
 
 // HUD Nitro & Jump On-Screen Buttons
-ui.btnHudNitro.addEventListener('click', () => triggerPlayerNitro());
-ui.btnHudJump.addEventListener('click', () => triggerPlayerJump());
+ui.btnHudNitro.addEventListener('click', (e) => { e.currentTarget.blur(); triggerPlayerNitro(); });
+ui.btnHudJump.addEventListener('click', (e) => { e.currentTarget.blur(); triggerPlayerJump(); });
 
 // Audio Toggles
 const toggleBand = () => {
@@ -2436,13 +2837,16 @@ ui.btnFullscreenHud.addEventListener('click', toggleFullscreen);
 
 // Multi-Touch Android Hold Button Binder (supports simultaneous dual-thumb touch!)
 function bindHoldTouch(el, onStateChange) {
+  let activePointerId = null;
   const setActive = (active) => {
     el.classList.toggle('pressed', active);
     onStateChange(active);
   };
   el.addEventListener('pointerdown', (e) => {
+    if (activePointerId !== null) return;
     e.preventDefault();
     audio.unlock();
+    activePointerId = e.pointerId;
     if (el.setPointerCapture) {
       try { el.setPointerCapture(e.pointerId); } catch {}
     }
@@ -2450,12 +2854,18 @@ function bindHoldTouch(el, onStateChange) {
     setActive(true);
   });
   const release = (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
     e.preventDefault();
+    activePointerId = null;
     setActive(false);
   };
   el.addEventListener('pointerup', release);
   el.addEventListener('pointercancel', release);
-  el.addEventListener('lostpointercapture', () => setActive(false));
+  el.addEventListener('lostpointercapture', (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
+    activePointerId = null;
+    setActive(false);
+  });
 }
 
 // Smooth Slide-Capable Dual Steering Pad (tap ◀ / ▶ OR slide thumb smoothly left <-> right!)
@@ -2550,6 +2960,9 @@ function resetTouchInputs() {
 function setPaused(paused) {
   if (state.gamePhase !== 'racing' && state.gamePhase !== 'countdown') return;
   if (paused) resetTouchInputs();
+  else if (document.activeElement && !isTypingInInput() && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
   state.isPaused = paused;
   ui.pauseModal.classList.toggle('hidden', !paused);
   ui.btnPauseSound.textContent = audio.muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
@@ -2570,7 +2983,7 @@ ui.btnPauseStyle.addEventListener('click', () => {
   const next = audio.cycleVoiceStyle();
   syncAllUI();
   showActionPopup(`${next.icon} STYLE: ${next.label}`);
-  audio.playRealDialogue('11_dj_aawaz', { priority: true });
+  audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
 });
 ui.btnPauseHype.addEventListener('click', () => {
   audio.triggerHypeCall();
@@ -2583,9 +2996,11 @@ ui.btnPauseLobby.addEventListener('click', () => enterLobbyMode());
 
 // Native Android Hardware Back Button Handler (called from MainActivity.java!)
 window.onAndroidBackPressed = () => {
+  if (listeningKeyTarget) { listeningKeyTarget = null; renderSettingsModal(); return true; }
   const dialog = document.querySelector('dialog[open]');
   if (dialog) { dialog.close(); return true; }
   if (!ui.settingsModal.classList.contains('hidden')) { ui.btnCloseSettings.click(); return true; }
+  if (!ui.inventoryModal.classList.contains('hidden')) { ui.btnCloseInventory.click(); return true; }
   if (previewMode !== null) { enterLobbyMode(); return true; }
   if (state.gamePhase === 'celebrating' || state.gamePhase === 'replay') {
     finishCelebrationAndShowPodium();
@@ -2645,11 +3060,22 @@ function unlockAudioWithWelcome() {
 window.addEventListener('pointerdown', unlockAudioWithWelcome, { once: true });
 window.addEventListener('touchstart', unlockAudioWithWelcome, { once: true, passive: true });
 
-// Register Offline PWA Service Worker for Android Home Screen Install!
-if ('serviceWorker' in navigator && location.hostname !== 'game.mahasharyat.local' && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  });
+// Skip Service Worker inside native Capacitor Android WebView (assets are already bundled locally
+// and a stale cache-first SW can break APK upgrades). Keep SW enabled for Web / PWA builds.
+const isNativeCapacitor = Boolean(window.Capacitor?.isNativePlatform?.());
+if ('serviceWorker' in navigator) {
+  if (isNativeCapacitor) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((reg) => reg.unregister()))
+      .catch(() => {});
+  } else if (
+    location.hostname !== 'game.mahasharyat.local' &&
+    (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+  ) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2661,19 +3087,54 @@ let fpsFrames = 0;
 let fpsAccum = 0;
 let hudElapsed = 1;
 let lastPausedRender = -Infinity;
-document.addEventListener('visibilitychange', () => {
+
+function handleAppBackground() {
   clock.getDelta();
   fpsFrames = 0;
   fpsAccum = 0;
-  if (document.hidden) {
-    keys.clear();
-    resetTouchInputs();
+  keys.clear();
+  resetTouchInputs();
+  audio.suspend();
+  if (!state.isPaused && ['racing', 'countdown'].includes(state.gamePhase)) setPaused(true);
+}
+
+function handleAppForeground() {
+  clock.getDelta();
+  fpsFrames = 0;
+  fpsAccum = 0;
+  if (!document.hidden) audio.resume();
+}
+
+window.onAndroidPause = handleAppBackground;
+window.onAndroidResume = handleAppForeground;
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) handleAppBackground();
+  else handleAppForeground();
+});
+
+window.addEventListener('blur', () => {
+  keys.clear();
+  resetTouchInputs();
+  if (!isTouchMode && settings.get('pauseOnBlur')) {
+    audio.suspend();
     if (!state.isPaused && ['racing', 'countdown'].includes(state.gamePhase)) setPaused(true);
+  }
+});
+
+window.addEventListener('focus', () => {
+  if (!document.hidden && !isTouchMode) audio.resume();
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (!ui.settingsModal.classList.contains('hidden') && state.activeSettingsTab === 'gameplay') {
+    renderSettingsModal();
   }
 });
 
 function animate() {
   requestAnimationFrame(animate);
+  if (contextLost) return;
 
   const wallTime = clock.getDelta();
   const dt = Math.min(wallTime, 0.1);
@@ -2750,7 +3211,9 @@ function animate() {
             ceilSec === 3
               ? `LEVEL ${state.level} • ${state.levelConfig.season.label.toUpperCase()}`
               : ceilSec === 2
-              ? (isTouchMode ? 'WATCH FOR HOLES & STONES (🦘 J = JUMP)' : 'WATCH FOR HOLES & STONES (CAPS LOCK = JUMP)')
+              ? (isTouchMode
+                  ? 'WATCH FOR HOLES & STONES (🦘 J = JUMP)'
+                  : `WATCH FOR HOLES & STONES (${formatActionKeys(getBindings(), 'jump', '/').toUpperCase()} = JUMP)`)
               : 'READY FOR BHIRRR LAUNCH!';
           ui.countdownText.style.animation = 'none';
           void ui.countdownText.offsetWidth;
@@ -2760,11 +3223,14 @@ function animate() {
           state.gamePhase = 'racing';
           document.getElementById('countdown-prizes').hidden = true;
           ui.countdownText.textContent = 'भिर्र्र! पळा!';
+          const b = getBindings();
           ui.countdownSub.textContent = isTouchMode
             ? '◀ ▶ STEER • 🦘 J JUMP • 🔥 N NITRO • 🐎 B BOOST!'
-            : 'W SPRINT • N/SHIFT NITRO • CAPS LOCK JUMP!';
+            : `${formatActionKeys(b, 'throttle', '/').toUpperCase()} RUN • ${formatActionKeys(b, 'boost', '/').toUpperCase()} BOOST • ${formatActionKeys(b, 'nitro', '/').toUpperCase()} NITRO • ${formatActionKeys(b, 'jump', '/').toUpperCase()} JUMP!`;
           audio.playCountdownBeat('go');
-          setTimeout(() => {
+          clearCountdownHideTimer();
+          countdownHideTimer = setTimeout(() => {
+            countdownHideTimer = null;
             if (state.gamePhase === 'racing') ui.countdownBanner.classList.add('hidden');
           }, 1200);
         }

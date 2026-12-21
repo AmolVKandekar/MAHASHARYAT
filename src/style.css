@@ -456,7 +456,7 @@ body.is-touch.phase-lobby :is(.profile-card,.lobby-stat-card,.tactical-chip,.rai
   animation: fadeSlideIn 0.22s ease;
 }
 
-body.phase-lobby #voice-toast { top: 84px; }
+body.phase-lobby #voice-toast { top: 122px; }
 
 .voice-onair-pill {
   display: flex;
@@ -554,6 +554,7 @@ body.phase-lobby #voice-toast { top: 84px; }
   font-weight: 900;
   letter-spacing: 1px;
   color: var(--gold);
+  flex-shrink: 0;
 }
 
 .voice-styles-grid {
@@ -561,6 +562,7 @@ body.phase-lobby #voice-toast { top: 84px; }
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 9px;
+  flex-shrink: 0;
 }
 
 .voice-style-card {
@@ -607,6 +609,7 @@ body.phase-lobby #voice-toast { top: 84px; }
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  flex-shrink: 0;
 }
 
 .dialogue-group-tabs {
@@ -843,8 +846,9 @@ body.is-touch.phase-racing #fps-badge {
 .settings-tabs {
   margin-top: 12px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 7px;
+  flex-shrink: 0;
 }
 
 .set-tab {
@@ -970,6 +974,116 @@ body.is-touch.phase-racing #fps-badge {
   background: rgba(34, 197, 94, 0.32);
   border-color: #4ade80;
   color: #bbf7d0;
+}
+
+/* Windows / Keyboard Remapping Tab */
+.kb-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 138, 31, 0.09);
+  border: 1px solid rgba(255, 184, 60, 0.32);
+}
+.kb-presets {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.kb-preset-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(14, 18, 28, 0.72);
+  color: #f4f6fb;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.kb-preset-btn:hover { border-color: var(--gold); color: var(--gold); }
+.kb-tip {
+  font-size: 11px;
+  color: #ffd98a;
+  font-weight: 700;
+}
+.kb-group-title {
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.kb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+}
+.kb-slots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.kb-slot-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.kb-key-btn {
+  min-width: 82px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  border-bottom-width: 3px;
+  background: rgba(14, 18, 28, 0.85);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease, transform 0.08s ease;
+}
+.kb-key-btn:hover { border-color: var(--gold); background: rgba(255, 138, 31, 0.18); }
+.kb-key-btn.unbound { color: var(--muted); border-style: dashed; border-bottom-width: 1.5px; font-weight: 600; }
+.kb-key-btn.listening {
+  border-color: #ffe066;
+  background: linear-gradient(135deg, #ff7a00, #d91c24);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 138, 31, 0.72);
+  animation: livePulse 0.9s infinite ease-in-out;
+}
+.kb-clear-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+}
+.kb-clear-btn:hover { color: #fff; background: rgba(239, 68, 68, 0.5); border-color: #fca5a5; }
+#open-keys-tab {
+  background: #ffc553;
+  color: #23180c;
+  font-weight: 800;
+  border: 0;
+  border-radius: 8px;
+  padding: 10px 16px;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 #action-popup {
@@ -1222,7 +1336,7 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
   border-radius: 14px;
 }
 
-.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
 .modal-head h2 { font-size: 18.5px; letter-spacing: 0.7px; }
 .modal-head-right { display: flex; align-items: center; gap: 12px; }
 .coins-pill { background: rgba(245, 185, 32, 0.18); border: 1px solid var(--border-gold); color: #ffe285; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 800; }
@@ -1323,12 +1437,12 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
 .mission-reward-tag { font-size: 10.5px; color: #86efac; margin-top: 4px; font-weight: 700; }
 
 /* 100 LEVELS & 10 MAPS MODALS */
-.diff-preset-bar { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.diff-preset-bar { display: flex; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; flex-shrink: 0; }
 .preset-label { font-size: 11px; font-weight: 800; color: var(--muted); }
 .preset-btn { padding: 6px 13px; border-radius: 7px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.06); color: var(--muted); font-size: 12px; font-weight: 700; cursor: pointer; }
 .preset-btn.active { background: linear-gradient(135deg, var(--saffron), #cf3800); color: #fff; border-color: #ff9c47; }
 
-.tier-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-top: 12px; }
+.tier-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; margin-top: 12px; flex-shrink: 0; }
 .tier-tab { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: rgba(255, 255, 255, 0.05); color: var(--text); cursor: pointer; text-align: left; }
 .tier-tab.active { background: rgba(245, 185, 32, 0.20); border-color: var(--gold); }
 .tier-tab strong { display: block; font-size: 11px; }
@@ -1417,7 +1531,7 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
 }
 
 .touch-pill.brake.pressed {
-  transform: scale(0.92);
+  transform: scale(calc(var(--btn-scale, 1) * 0.92));
   background: rgba(239, 68, 68, 0.8);
   border-color: #ff9a9a;
   color: #fff;
@@ -1509,7 +1623,7 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
 .touch-circle-btn.jump .tc-key { color: #8ee5ff; }
 .touch-circle-btn.jump.pressed,
 .touch-circle-btn.jump.airborne {
-  transform: scale(0.90);
+  transform: scale(calc(var(--btn-scale, 1) * 0.90));
   background: rgba(24, 152, 255, 0.80);
   border-color: #a6eeff;
   box-shadow: 0 0 18px rgba(56, 189, 248, 0.8);
@@ -1533,7 +1647,7 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
   box-shadow: 0 0 16px rgba(255, 140, 0, 0.62);
 }
 .touch-circle-btn.nitro.firing {
-  transform: scale(0.94);
+  transform: scale(calc(var(--btn-scale, 1) * 0.94));
   background: linear-gradient(135deg, #ff4500, #ffc400);
   box-shadow: 0 0 22px rgba(255, 120, 0, 0.92);
 }
@@ -1566,7 +1680,7 @@ body.dock-collapsed #playground-dock { transform: translateY(130%); opacity: 0; 
 .touch-circle-btn.haak .tc-ico { font-size: 18px; }
 .touch-circle-btn.haak .tc-key { font-size: 12px; color: #fff6d6; }
 .touch-circle-btn.haak.pressed {
-  transform: scale(0.90);
+  transform: scale(calc(var(--btn-scale, 1) * 0.90));
   background: linear-gradient(145deg, #ff7a00, #e61c24);
   border-color: #ffe066;
   box-shadow: 0 0 22px rgba(255, 110, 0, 0.85);
@@ -1730,6 +1844,7 @@ body.is-touch .stamina-wrap {
   .race-stat-pill strong { font-size: 13px; }
 
   #voice-toast { top: 96px; padding: 5px 11px 5px 7px; gap: 7px; max-width: 92vw; }
+  body.phase-lobby #voice-toast { top: 102px; }
   .voice-onair-pill { padding: 3px 6px; gap: 4px; }
   .voice-style-tag { font-size: 8.5px; }
   .voice-speaker { display: none; }
@@ -1793,6 +1908,11 @@ body.is-touch .stamina-wrap {
 @media (max-width: 640px) and (orientation: portrait) {
   #team-inspect { bottom: 268px; left: 50%; right: auto; transform: translateX(-50%); }
 
+  body.phase-lobby #voice-toast {
+    top: max(172px, calc(env(safe-area-inset-top) + 164px));
+    max-width: calc(100vw - 20px);
+  }
+
   .lobby-top {
     flex-direction: column;
     align-items: stretch;
@@ -1838,10 +1958,44 @@ body.is-touch .stamina-wrap {
   .levels-grid { grid-template-columns: repeat(2, 1fr); }
   .voice-styles-grid { grid-template-columns: repeat(2, 1fr); }
   .dialogue-pads-grid { grid-template-columns: 1fr; }
+  .settings-tabs { display: flex; overflow-x: auto; scrollbar-width: none; }
+  .settings-tabs::-webkit-scrollbar { display: none; }
+  .set-tab { flex-shrink: 0; white-space: nowrap; }
+  .kb-row { flex-wrap: wrap; }
 
   .touch-steer-btn { width: 50px; height: 48px; font-size: 19px; }
   .touch-circle-btn.jump { width: 46px; height: 46px; }
   .touch-circle-btn.nitro { width: 48px; height: 48px; }
   .touch-circle-btn.haak { width: 52px; height: 52px; }
+}
+
+/* Narrow short landscape phones (e.g. 640x360, 740x360) — keep top chips, toast & right rail clear */
+@media (max-width: 760px) and (max-height: 420px) and (orientation: landscape) {
+  .lobby-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; }
+  .profile-card { min-width: 0; max-width: 245px; flex-shrink: 0; padding: 4px 10px 4px 6px; gap: 6px; }
+  .profile-avatar { width: 32px; height: 32px; font-size: 17px; flex-shrink: 0; }
+  .profile-name-row { gap: 5px; white-space: nowrap; }
+  .profile-name-row strong { font-size: 10px; }
+  .tier-pill { font-size: 8.5px; padding: 1px 5px; white-space: nowrap; }
+  .profile-sub-row { font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lobby-center-brand { display: none; }
+  .lobby-top-right { gap: 3px; }
+  .lobby-top-right .tactical-chip { padding: 4px 6px; font-size: 9.5px; }
+  .lobby-right-rail {
+    top: auto;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    transform: none;
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+    width: 168px;
+    gap: 3px;
+  }
+  body.phase-lobby #voice-toast {
+    top: 74px;
+    padding: 3px 10px 3px 6px;
+    gap: 6px;
+    max-width: min(92vw, 480px);
+  }
+  body.phase-lobby #voice-toast .voice-text { font-size: 10.5px; }
 }
 

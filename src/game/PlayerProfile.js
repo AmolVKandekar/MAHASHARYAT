@@ -31,7 +31,7 @@ export const AVATAR_OPTIONS = ['🚩', '🐂', '🐎', '👑', '🔥', '🏆'];
 
 export const ACHIEVEMENTS = [
   { id: 'first_gulal',   icon: '🏆', title: 'First Gulal',         marathi: 'पहिला गुलाल',        desc: 'Win your first 1st-place race',          check: (p) => p.stats.wins >= 1 },
-  { id: 'jump_master',   icon: '🦘', title: 'Udi Samrat',          marathi: 'उडी सम्राट',         desc: 'Clear 5 hurdles with Caps Lock Jump',    check: (p) => p.stats.cleanHurdles >= 5 },
+  { id: 'jump_master',   icon: '🦘', title: 'Udi Samrat',          marathi: 'उडी सम्राट',         desc: 'Clear 5 hurdles cleanly with Jump',      check: (p) => p.stats.cleanHurdles >= 5 },
   { id: 'nitro_storm',   icon: '🔥', title: 'Nitro Storm',         marathi: 'झंझावात नायट्रो',    desc: 'Ignite Timed Nitro 5 times',             check: (p) => p.stats.totalNitros >= 5 },
   { id: 'speed_demon',   icon: '⚡', title: 'Varya-Sarkha Veg',    marathi: 'वाऱ्यासारखा वेग',    desc: 'Break 105 km/h top speed',               check: (p) => p.stats.topSpeedKmh >= 105 },
   { id: 'jatra_veteran', icon: '🎪', title: 'Maidan Veteran',      marathi: 'मैदानवीर',           desc: 'Complete 10 Sharyat races',              check: (p) => p.stats.racesPlayed >= 10 },

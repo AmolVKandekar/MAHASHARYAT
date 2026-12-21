@@ -269,7 +269,7 @@ export const INVENTORY_ITEMS = [
   {
     id: 'kit_standard', category: 'nitrokit', unlockLevel: 1, rarity: 'common', icon: '⚡',
     name: 'Standard Haak & Nitro', marathi: 'साधा नायट्रो किट',
-    desc: 'Standard 3.5s Timed Nitro surge & standard Caps Lock leap height.',
+    desc: 'Standard 3.5s Timed Nitro surge & standard Jump height.',
     stats: { nitroDur: 3.5, nitroChargeRate: 1.0, jumpPower: 1.0 },
     visuals: {},
   },
@@ -283,7 +283,7 @@ export const INVENTORY_ITEMS = [
   {
     id: 'kit_leap', category: 'nitrokit', unlockLevel: 16, rarity: 'rare', icon: '🦘',
     name: 'Wagh Zep Jump Kit', marathi: 'वाघ झेप उडी किट',
-    desc: 'Unlocked at Level 16! Higher Caps Lock leaps (+10% jump arc) + 4.3s Nitro.',
+    desc: 'Unlocked at Level 16! Higher Jump leaps (+10% jump arc) + 4.3s Nitro.',
     stats: { nitroDur: 4.3, nitroChargeRate: 1.22, jumpPower: 1.10 },
     visuals: {},
   },
@@ -320,7 +320,7 @@ export const INVENTORY_ITEMS = [
 // Progressive Sharyat Missions with live progress & reward claims!
 export const SHARYAT_MISSIONS = [
   { id: 'm_first_win',     icon: '🏆', title: 'Win Your First Sharyat',           marathi: 'पहिला गुलाल उधळा',             target: 1,   rewardCoins: 300,  rewardTag: '300 Coins + Lv 2 Horn Paint',    progress: (p, c) => p.stats.wins },
-  { id: 'm_jump_3',        icon: '🦘', title: 'Leap 3 Times Using Caps Lock',     marathi: 'Caps Lock ने ३ उड्या मारा',     target: 3,   rewardCoins: 250,  rewardTag: '250 Coins',                      progress: (p) => p.stats.totalJumps },
+  { id: 'm_jump_3',        icon: '🦘', title: 'Leap 3 Times Over Track Hazards',  marathi: '३ उड्या मारा (Jump / Caps)',   target: 3,   rewardCoins: 250,  rewardTag: '250 Coins',                      progress: (p) => p.stats.totalJumps },
   { id: 'm_hurdle_3',      icon: '⚡', title: 'Clear 3 Track Hurdles Cleanly',    marathi: '३ अडथळे पार करा',              target: 3,   rewardCoins: 400,  rewardTag: '400 Coins + Nitro Mastery',      progress: (p) => p.stats.cleanHurdles },
   { id: 'm_nitro_3',       icon: '🔥', title: 'Ignite Timed Nitro 3 Times',       marathi: '३ वेळा झंझावात नायट्रो वापरा', target: 3,   rewardCoins: 350,  rewardTag: '350 Coins',                      progress: (p) => p.stats.totalNitros },
   { id: 'm_rainy_win',     icon: '🌧️', title: 'Win a Rainy Monsoon Race',         marathi: 'पावसाळी शर्यत जिंका',          target: 1,   rewardCoins: 500,  rewardTag: '500 Coins + Mud Mastery',        progress: (p) => p.stats.rainyWins || 0 },

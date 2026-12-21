@@ -41,7 +41,7 @@ const MARATHI_SHOUTS = {
     { mr: 'एक नंबर उडी! थेट अडथळ्यावरून भरारी मारली!', speech: 'Ek number udi! Thet adthalyavarun bharari marli!', speaker: '👥 प्रेक्षक (Crowd)', pitch: 1.25, rate: 1.20 },
   ],
   obstacleHit: [
-    { mr: 'सांभाळ रे गाडीवान! खड्डा आला — Caps Lock ने उडी मार!', speech: 'Sambhal re gadiwan! Khadda aala! Caps Lock ne udi maar!', speaker: '⚠️ समालोचक (Warning)', pitch: 0.98, rate: 1.16 },
+    { mr: 'सांभाळ रे गाडीवान! खड्डा आला — उडी मार!', speech: 'Sambhal re gadiwan! Khadda aala! Udi maar!', speaker: '⚠️ समालोचक (Warning)', pitch: 0.98, rate: 1.16 },
     { mr: 'अरेरे! अडथळ्याला धडक बसली! पुन्हा वेग धर!', speech: 'Arere! Adthalyala dhadak basli! Punha veg dhar!', speaker: '👥 प्रेक्षक (Crowd)', pitch: 1.02, rate: 1.14 },
   ],
   crowdCheer: [
@@ -217,8 +217,32 @@ export class SharyatAudio {
 
   stopFinishDrums() {
     if (this.finishSource) {
-      this.finishSource.stop();
+      try { this.finishSource.stop(); } catch {}
+      try { this.finishSource.disconnect(); } catch {}
       this.finishSource = null;
+    }
+  }
+
+  suspend() {
+    this.speechRequest++;
+    this.loadingSpeech = false;
+    this.stopActiveDialogue(0.02);
+    this._stopSpeech();
+    this.stopFinishDrums();
+    this._duckBackground(false);
+    if (this.ctx && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended' && !this.ctx.startRendering && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().then(() => {
+        if (this.ctx) {
+          this.nextNoteTime = this.ctx.currentTime + 0.08;
+          this.nextHoofTime = this.ctx.currentTime + 0.08;
+        }
+      }).catch(() => {});
     }
   }
 
@@ -362,9 +386,9 @@ export class SharyatAudio {
   /**
    * Plays a specific extracted real Marathi dialogue clip through the active unique Broadcast Style!
    */
-  async playRealDialogue(clipOrId, { priority = true, styleOverride = null } = {}) {
+  async playRealDialogue(clipOrId, { priority = true, styleOverride = null, allowRepeat = false } = {}) {
     const clip = typeof clipOrId === 'string' ? REAL_DIALOGUE_MAP[clipOrId] : clipOrId;
-    if (!clip || !this._unused(clip) || this.muted || !this.voicesEnabled) return false;
+    if (!clip || (!allowRepeat && !this._unused(clip)) || this.muted || !this.voicesEnabled) return false;
     if (!priority && (this.loadingSpeech || this.isRealDialoguePlaying() || performance.now() < this.ttsUntil)) return false;
     this.unlock();
     if (!this.ctx) return false;
@@ -373,7 +397,9 @@ export class SharyatAudio {
     const styleInfo = VOICE_STYLE_MAP[styleOverride || this.voiceStyle] || VOICE_STYLES[0];
     const request = ++this.speechRequest;
     this.loadingSpeech = true;
-    this.raceLines?.add(this._lineKey(clip));
+    const key = this._lineKey(clip);
+    const addedToPool = !allowRepeat && this.raceLines && !this.raceLines.has(key);
+    if (addedToPool) this.raceLines.add(key);
     if (this.ctx.state === 'suspended' && !this.ctx.startRendering) {
       try { await this.ctx.resume(); } catch {}
     }
@@ -381,7 +407,7 @@ export class SharyatAudio {
     if (request !== this.speechRequest) return false;
     this.loadingSpeech = false;
     if (!buffer || !this.ctx || this.muted || !this.voicesEnabled) {
-      this.raceLines?.delete(this._lineKey(clip));
+      if (addedToPool) this.raceLines?.delete(key);
       return false;
     }
     this._stopSpeech();
@@ -972,7 +998,7 @@ export class SharyatAudio {
   // -------------------------------------------------------------------------
 
   playCrowdWhistle() {
-    if (!this.ctx || this.ctx.state !== 'running' || !this.voicesEnabled || !this.volumes.crowd ||
+    if (!this.ctx || this.ctx.state !== 'running' || this.muted || !this.voicesEnabled || !this.volumes.crowd ||
         this.loadingSpeech || this.isRealDialoguePlaying() || performance.now() < this.ttsUntil) return;
     const now = this.ctx.currentTime + 0.01;
     const osc = this.ctx.createOscillator();

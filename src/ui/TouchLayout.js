@@ -73,7 +73,7 @@ export function setupTouchLayout(settings) {
       occupied.push(box);
       node.style.left = (box.x + (w - w/s)/2) + 'px';
       node.style.top = (box.y + (h - h/s)/2) + 'px';
-      node.style.scale = String(s);
+      node.style.setProperty('--btn-scale', String(s));
     }
     return placed;
   }
@@ -122,7 +122,9 @@ export function setupTouchLayout(settings) {
       if (drag || event.button !== 0) return;
       event.preventDefault();
       select(id);
-      node.setPointerCapture(event.pointerId);
+      if (node.setPointerCapture) {
+        try { node.setPointerCapture(event.pointerId); } catch {}
+      }
       const b = boxes[id];
       drag = {pointer:event.pointerId, dx:b.x + b.w/2 - event.clientX, dy:b.y + b.h/2 - event.clientY};
     });
@@ -130,7 +132,10 @@ export function setupTouchLayout(settings) {
       if (e.pointerId !== drag?.pointer || id !== selected) return;
       adjust(e.clientX + drag.dx, e.clientY + drag.dy, zoom(draft, id));
     });
-    node.addEventListener('lostpointercapture', e => { if (drag?.pointer === e.pointerId) drag = null; });
+    const endDrag = e => { if (drag?.pointer === e.pointerId) drag = null; };
+    node.addEventListener('pointerup', endDrag);
+    node.addEventListener('pointercancel', endDrag);
+    node.addEventListener('lostpointercapture', endDrag);
     node.addEventListener('keydown', e => {
       const dir = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowDown:[0,1], ArrowUp:[0,-1]}[e.key];
       if (!dir) return;

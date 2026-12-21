@@ -4,6 +4,8 @@
  * All changes persist in localStorage and apply live across Desktop & Offline Android APK!
  */
 
+import { getDefaultKeyBindings, normalizeKeyBindings } from './KeyBindings.js';
+
 const STORAGE_KEY = 'mahasharyat_settings_v1';
 
 export function getDefaultSettings(isMobile = false) {
@@ -30,15 +32,18 @@ export function getDefaultSettings(isMobile = false) {
     handlingStyle: 'balanced',                    // 'arcade' | 'balanced' | 'pro_drift'
     trackLengthScale: 1.0,                        // 0.7 | 1.0 | 1.35
     autoRunTouch: true,
+    autoRunDesktop: false,
     touchScale: 1.0,                              // 0.85 | 1.0 | 1.18
     touchLayout: {},
     hapticsEnabled: true,
+    keyBindings: getDefaultKeyBindings(),
 
     // 🎮 Camera & Gameplay
     defaultCamera: 'chase',                       // 'chase' | 'broadcast' | 'jockey' | 'orbit'
     cameraShake: true,
     finishReplay: true,
     showVoiceTicker: true,
+    pauseOnBlur: true,
   };
 }
 
@@ -86,9 +91,9 @@ export class SettingsManager {
         }
         if (parsed.graphicsPreset === 'high' && parsed.pixelRatioScale === 1.35) parsed.pixelRatioScale = 'native';
       }
-      return { ...this.defaults, ...parsed };
+      return { ...this.defaults, ...parsed, keyBindings: normalizeKeyBindings(parsed.keyBindings) };
     } catch {
-      return { ...this.defaults };
+      return { ...this.defaults, keyBindings: getDefaultKeyBindings() };
     }
   }
 
@@ -124,7 +129,7 @@ export class SettingsManager {
   }
 
   resetDefaults() {
-    this.data = { ...this.defaults };
+    this.data = { ...this.defaults, keyBindings: getDefaultKeyBindings() };
     this.save();
   }
 }

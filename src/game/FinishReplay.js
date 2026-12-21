@@ -85,7 +85,8 @@ export class FinishReplay {
       else hi = mid;
     }
     const t0 = this.times[lo % capacity], t1 = this.times[hi % capacity];
-    const alpha = (t-t0) / (t1-t0);
+    const span = t1 - t0;
+    const alpha = span > 0 ? THREE.MathUtils.clamp((t - t0) / span, 0, 1) : 0;
     const data = this.frames;
     let a = (lo % capacity) * 4 * stride;
     let b = (hi % capacity) * 4 * stride;
