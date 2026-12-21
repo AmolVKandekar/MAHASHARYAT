@@ -2,7 +2,8 @@
 
 **Effective Date:** December 16, 2026  
 **Application ID:** `com.mahasharyat.app`  
-**Developer:** Amol Kandekar (`https://github.com/AmolVKandekar/MAHASHARYAT`)
+**Company:** DecoderSolution (Owned by Amol V Kandekar)  
+**Owner & Developer:** Amol V Kandekar (`https://github.com/AmolVKandekar/MAHASHARYAT`)
 
 ## 1. Overview
 **MAHASHARYAT** is a **100% offline** Maharashtra Bailgada & Ghoda-Bail Sharyat 3D racing game. We respect your privacy and designed the application to run completely on your device without collecting, transmitting, or sharing personal data.
@@ -17,7 +18,7 @@ MAHASHARYAT **does not** collect, transmit, store on external servers, or sell a
 
 ## 3. Permissions Used
 - **No `INTERNET` permission:** The Android app does not request network or internet permissions and works fully in Airplane Mode.
-- **Vibration (`VIBRATE`):** Used solely for optional haptic feedback during jumps, Nitro boosts, and race finishes (can be toggled off in **Settings → Vehicle & Controls**).
+- **Vibration (`VIBRATE`):** Used solely for optional haptic feedback during jumps, Nitro boosts, and race finishes (can be toggled off in **Settings → Vehicle**).
 - **On-device Text-to-Speech (`TTS_SERVICE` query):** Used only to optionally speak local Marathi/Hindi commentary through your phone's built-in offline TTS engine when recorded voices alone are disabled.
 
 ## 4. Local On-Device Storage

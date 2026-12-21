@@ -11,7 +11,9 @@ using Microsoft.Web.WebView2.WinForms;
 
 [assembly: AssemblyTitle("MAHASHARYAT")]
 [assembly: AssemblyProduct("MAHASHARYAT")]
-[assembly: AssemblyDescription("Offline Maharashtra cart racing")]
+[assembly: AssemblyCompany("DecoderSolution — Owned by Amol V Kandekar")]
+[assembly: AssemblyCopyright("© 2026 DecoderSolution · Amol V Kandekar")]
+[assembly: AssemblyDescription("Offline Maharashtra Bailgada & Ghoda-Bail Sharyat 3D racing game by Amol V Kandekar")]
 [assembly: AssemblyVersion("1.1.0.0")]
 
 internal static class Launcher
@@ -113,14 +115,14 @@ internal sealed class GameWindow : Form
     {
         Text = "MAHASHARYAT";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor = Color.Black;
+        BackColor = Color.FromArgb(14, 9, 8);
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800,480);
         var area = Screen.PrimaryScreen.WorkingArea;
         ClientSize = new Size(Math.Min(1366,area.Width-44), Math.Min(780,area.Height-74));
-        opening.BackColor = Color.Black;
+        opening.BackColor = BackColor;
         opening.SizeMode = PictureBoxSizeMode.Zoom;
-        opening.Image = Image.FromFile(Path.Combine(Launcher.Installation, "game", "mahasharyat.jpg"));
+        opening.Image = Image.FromFile(Path.Combine(Launcher.Installation, "game", "mahasharyat-logo.png"));
         opening.ClientSize = new Size(Math.Min(370,ClientSize.Width), Math.Min(340,ClientSize.Height));
         opening.Location = new Point((ClientSize.Width - opening.Width)/2,(ClientSize.Height - opening.Height)/2);
         opening.Anchor = AnchorStyles.None;

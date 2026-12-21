@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="public/mahasharyat.jpg" alt="MAHASHARYAT Crest" width="240" />
+  <img src="public/mahasharyat-logo.png" alt="MAHASHARYAT Crest" width="240" />
 </p>
 
 # MAHASHARYAT — Bailgada & Ghoda-Bail Sharyat • 10 Playgrounds • 100 Levels
+
+**A DecoderSolution Production · Owned & Developed by Amol V Kandekar**
 
 [![CI — Build & Verify](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml/badge.svg)](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml)
 

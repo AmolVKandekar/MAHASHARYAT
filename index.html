@@ -16,11 +16,12 @@
   </head>
   <body class="phase-lobby">
     <div id="canvas-container"></div>
+    <div id="theme-vignette" aria-hidden="true"></div>
 
     <!-- Loading Overlay -->
     <div id="loading-overlay">
       <div class="loading-card">
-        <h1><img class="loading-crest" src="./mahasharyat.jpg" alt="MAHASHARYAT" fetchpriority="high"></h1>
+        <h1><img class="loading-crest" src="./mahasharyat-logo.png" alt="MAHASHARYAT" fetchpriority="high"></h1>
         <p class="marathi-title">बैलगाडा शर्यत • घोडा-बैल शर्यत • १०० लेव्हल्स</p>
         <p id="loading-status">Preparing Sharyat Grounds &amp; Teams...</p>
         <div class="progress-track">
@@ -59,12 +60,15 @@
         </div>
 
         <div class="lobby-center-brand">
-          <img class="lobby-logo" src="./mahasharyat.jpg" alt="MAHASHARYAT">
+          <img class="lobby-logo" src="./mahasharyat-logo.png" alt="MAHASHARYAT">
         </div>
 
         <div class="lobby-top-right">
           <button id="lobby-btn-season" class="tactical-chip active" title="Cycle Season / Weather">
             ☀️ <span>Auto Season</span>
+          </button>
+          <button id="lobby-btn-theme" class="tactical-chip active" title="Switch Visual Theme (Polish Cinema, Royal Jatra, Golden Hour, Vintage Film)">
+            ✨ <span>Polish</span>
           </button>
           <button id="lobby-btn-band" class="tactical-chip active" title="Live Marathi Band (Dhol-Halgi-Sambal-Banjo-Tutari)">
             🥁 <span>Band: ON</span>
@@ -129,6 +133,14 @@
           <span class="rail-txt">
             <strong>LIVE DIALOGUES</strong>
             <small id="rail-voice-sub">16 Real Voices • Clear</small>
+          </span>
+        </button>
+
+        <button id="lobby-open-farm" class="rail-tile farm-tile">
+          <span class="rail-ico">🌾</span>
+          <span class="rail-txt">
+            <strong>MY FARM (गोठा)</strong>
+            <small>Cows, Bulls, Feed &amp; Play</small>
           </span>
         </button>
 
@@ -211,6 +223,15 @@
         <span><kbd>H</kbd> Hype</span>
         <span class="sep">•</span>
         <span><kbd>Enter</kbd> Start</span>
+      </div>
+
+      <!-- BOTTOM-RIGHT INFO LINKS (ABOUT / PRIVACY / CREDITS) -->
+      <div id="lobby-studio-footer" class="lobby-studio-footer">
+        <button type="button" data-open-info="about" title="About">About</button>
+        <span class="sep">·</span>
+        <button type="button" data-open-info="privacy" title="Privacy Policy">Privacy</button>
+        <span class="sep">·</span>
+        <button type="button" data-open-info="credits" title="Credits &amp; Voice Artist">Credits</button>
       </div>
     </div>
 
@@ -351,6 +372,56 @@
         <span>⏭️ SKIP</span>
         <small id="celeb-timer-txt">6s</small>
       </button>
+    </div>
+
+    <!-- GRAND PICKUP ENTRY CUTSCENE OVERLAY -->
+    <div id="entry-overlay" class="hidden">
+      <div class="entry-letterbox top"></div>
+      <div class="entry-letterbox bottom"></div>
+      <div class="entry-banner">
+        <span id="entry-style-badge" class="entry-pill">🛻 PICKUP TEMPO ENTRY</span>
+        <strong id="entry-title">Sarja - Raja • Arriving at Maidan</strong>
+        <small id="entry-phase-sub">01 / 03 · ARRIVAL</small>
+      </div>
+      <button id="btn-skip-entry" class="skip-celeb-btn entry-skip-btn" title="Skip Entry (Space / Enter)">
+        <span>⏭️ SKIP ENTRY</span>
+      </button>
+    </div>
+
+    <!-- OPEN-WORLD FARMER'S HOMESTEAD ("SHETKARI GOTHA") HUD -->
+    <div id="farm-overlay" class="hidden">
+      <div class="farm-top">
+        <div class="farm-card">
+          <strong>🏡 SHETKARI GOTHA · शेतकरी गोठा</strong>
+          <div class="farm-meters">
+            <span>❤️ Bond <b id="farm-bond-pct">60%</b></span>
+            <span>🌾 Feed <b id="farm-feed-pct">72%</b></span>
+            <span>💧 Water <b id="farm-water-pct">78%</b></span>
+          </div>
+        </div>
+        <div class="farm-top-actions">
+          <button id="btn-farm-race" class="btn-accent">🛻 Go To Race</button>
+          <button id="btn-farm-lobby" class="btn-ghost">🏠 Lobby</button>
+        </div>
+      </div>
+
+      <div id="farm-touch-pad" class="farm-touch-pad" aria-label="Farm walk controls">
+        <button type="button" data-fdir="up" aria-label="Walk forward">▲</button>
+        <div>
+          <button type="button" data-fdir="left" aria-label="Walk left">◀</button>
+          <button type="button" data-fdir="down" aria-label="Walk back">▼</button>
+          <button type="button" data-fdir="right" aria-label="Walk right">▶</button>
+        </div>
+      </div>
+
+      <div class="farm-action-bar">
+        <div id="farm-prompt" class="farm-prompt">Walk near cows, bulls, manger, water trough or Pickup! (WASD / E)</div>
+        <div class="farm-action-btns">
+          <button id="btn-farm-feed" type="button" class="btn-ghost">🌾 Feed</button>
+          <button id="btn-farm-water" type="button" class="btn-ghost">💧 Water</button>
+          <button id="btn-farm-play" type="button" class="btn-primary">🎉 Play / Pet</button>
+        </div>
+      </div>
     </div>
 
     <!-- Finish Podium Modal -->
@@ -598,7 +669,7 @@
         <div class="modal-head">
           <div>
             <h2>🏆 100 SHARYAT LEVELS — PROGRESSIVE DIFFICULTY &amp; SEASONS</h2>
-            <p class="marathi-sub">लेव्हल १ ते १०० — प्रत्येक लेव्हल अधिक कठीण, नवीन ऋतू, खड्डे, दगड व बक्षिसे!</p>
+            <p class="marathi-sub">अनलॉक नियम: १ ला नंबर (WIN) किंवा पहिल्यापेक्षा ५.० सेकंदांआत २ रा नंबर (≤ 5.0s margin)!</p>
           </div>
           <div class="modal-head-right">
             <label class="unlock-toggle">
@@ -722,7 +793,10 @@
           <button class="set-tab" data-tab="sound">🔊 Sound</button>
           <button class="set-tab" data-tab="vehicle">🐂 Vehicle</button>
           <button class="set-tab" data-tab="keys">⌨️ Keys</button>
-          <button class="set-tab" data-tab="gameplay">🎮 Camera &amp; Play</button>
+          <button class="set-tab" data-tab="gameplay">🎮 Play</button>
+          <button class="set-tab" data-tab="about">ℹ️ About</button>
+          <button class="set-tab" data-tab="privacy">🔒 Privacy</button>
+          <button class="set-tab" data-tab="credits">🎬 Credits</button>
         </div>
 
         <div id="settings-body" class="settings-body"></div>

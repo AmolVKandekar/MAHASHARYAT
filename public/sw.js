@@ -1,9 +1,12 @@
-const CACHE_NAME = 'mahasharyat-v7-hd';
+const CACHE_NAME = 'mahasharyat-v8-brand';
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './mahasharyat.jpg',
+  './mahasharyat-logo.png',
+  './studio/DecoderSolution-light.svg',
+  './studio/DecoderSolution.svg',
+  './studio/DecoderSolution.png',
   './icon-192.png',
   './icon-512.png',
   './maskable.png',

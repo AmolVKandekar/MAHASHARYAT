@@ -29,10 +29,24 @@ import {
   isBoundGameplayKey,
 } from './game/KeyBindings.js';
 import {
+  VISUAL_THEMES,
+  VISUAL_THEME_ORDER,
+  getVisualTheme,
+  ENTRY_STYLES,
+  ENTRY_STYLE_MAP,
+  resolveEntryStyle,
+  CAMERA_MODES,
+  CAMERA_LABELS,
+} from './game/VisualThemes.js';
+import { EntryCutscene } from './game/EntryCutscene.js';
+import { playStudioIntro } from './game/StudioIntro.js';
+import { buildFarmWorld } from './world/FarmWorld.js';
+import {
   DIFFICULTY_TIERS,
   DIFFICULTY_PRESETS,
   SEASONS,
   SEASON_ORDER,
+  SECOND_PLACE_MAX_MARGIN_SEC,
   getLevelConfig,
   applySeasonToPlayground,
   CareerProgress,
@@ -54,14 +68,11 @@ import {
 // Global State & Persistent Managers
 // ---------------------------------------------------------------------------
 
-const CAMERA_MODES = ['chase', 'broadcast', 'jockey', 'orbit'];
-const CAMERA_LABELS = {
-  chase: 'Chase',
-  broadcast: 'Side TV',
-  jockey: 'Jockey POV',
-  orbit: 'Free Orbit',
-};
 const PRESET_ORDER = ['normal', 'hard', 'realistic', 'legend'];
+const entryCutscene = new EntryCutscene();
+let activeFarm = null;
+const farmTouchInput = { up: false, down: false, left: false, right: false };
+let farmCoinRewardsGiven = 0;
 
 const career = new CareerProgress();
 const profile = new PlayerProfile();
@@ -465,6 +476,27 @@ const ui = {
   hudBoostKey: document.getElementById('hud-boost-key'),
   hudControlsHint: document.getElementById('hud-controls-hint'),
   sbKeyLabel: document.getElementById('sb-key-label'),
+
+  // Visual Theme, Farm & Grand Entry Elements
+  themeVignette: document.getElementById('theme-vignette'),
+  lobbyBtnTheme: document.getElementById('lobby-btn-theme'),
+  lobbyOpenFarm: document.getElementById('lobby-open-farm'),
+  entryOverlay: document.getElementById('entry-overlay'),
+  entryStyleBadge: document.getElementById('entry-style-badge'),
+  entryTitle: document.getElementById('entry-title'),
+  entryPhaseSub: document.getElementById('entry-phase-sub'),
+  btnSkipEntry: document.getElementById('btn-skip-entry'),
+  farmOverlay: document.getElementById('farm-overlay'),
+  farmBondPct: document.getElementById('farm-bond-pct'),
+  farmFeedPct: document.getElementById('farm-feed-pct'),
+  farmWaterPct: document.getElementById('farm-water-pct'),
+  btnFarmRace: document.getElementById('btn-farm-race'),
+  btnFarmLobby: document.getElementById('btn-farm-lobby'),
+  farmPrompt: document.getElementById('farm-prompt'),
+  btnFarmFeed: document.getElementById('btn-farm-feed'),
+  btnFarmWater: document.getElementById('btn-farm-water'),
+  btnFarmPlay: document.getElementById('btn-farm-play'),
+  farmTouchPad: document.getElementById('farm-touch-pad'),
 };
 
 const voiceEqSpans = ui.voiceEqBars ? [...ui.voiceEqBars.querySelectorAll('i')] : [];
@@ -502,9 +534,44 @@ const finishDrums = Object.values(import.meta.glob('./audio/finish/nashik-dhol.{
 const touchLayout = setupTouchLayout(settings);
 document.getElementById('podium-offer').onclick = () => openCollection(career);
 
+function applyVisualTheme() {
+  const theme = getVisualTheme(settings.get('visualTheme'));
+  renderer.toneMappingExposure = 1.08 * theme.exposureMult;
+  renderer.domElement.style.filter = theme.canvasFilter || 'none';
+  if (ui.themeVignette) {
+    ui.themeVignette.style.background = theme.vignette || 'none';
+  }
+  if (ui.lobbyBtnTheme) {
+    ui.lobbyBtnTheme.innerHTML = `${theme.icon} <span>${escapeHtml(theme.label.split(' ')[0])}</span>`;
+    ui.lobbyBtnTheme.title = `Visual Theme: ${theme.label} (${theme.marathi})`;
+  }
+  // Apply subtle theme lighting/fog multipliers onto the live scene without rebuilding!
+  if (state.activePlayground?.lights) {
+    const lights = state.activePlayground.lights;
+    if (lights.sun) {
+      if (lights.sun.userData.baseIntensity === undefined) {
+        lights.sun.userData.baseIntensity = lights.sun.intensity;
+        lights.sun.userData.baseColor = lights.sun.color.clone();
+      }
+      lights.sun.intensity = lights.sun.userData.baseIntensity * theme.sunMult;
+      lights.sun.color.copy(lights.sun.userData.baseColor);
+      if (theme.sunTint !== null) {
+        lights.sun.color.lerp(new THREE.Color(theme.sunTint), 0.35);
+      }
+    }
+    if (lights.hemi) {
+      if (lights.hemi.userData.baseIntensity === undefined) {
+        lights.hemi.userData.baseIntensity = lights.hemi.intensity;
+      }
+      lights.hemi.intensity = lights.hemi.userData.baseIntensity * theme.ambientMult;
+    }
+  }
+}
+
 let pendingWorldRebuild = false;
 function applyLiveSettings(needsWorldRebuild = false) {
   syncResolution();
+  applyVisualTheme();
 
   const sq = settings.get('shadowQuality');
   renderer.shadowMap.enabled = sq !== 'off';
@@ -1141,6 +1208,7 @@ function rebuildPlaygroundWorld() {
   particles.configureForPlayground(seasonalConfig);
   particles.setEnabled(settings.get('particlesEnabled'));
   rebuildRacers();
+  applyVisualTheme();
   syncAllUI();
 }
 
@@ -1233,8 +1301,147 @@ gallery.addEventListener('click', e => {
   if (e.target.dataset.portrait) showPortrait(e.target.dataset.portrait);
 });
 
+let savedPlaygroundEnv = null;
+
+function leaveFarmMode() {
+  if (!activeFarm) return;
+  activeFarm.dispose();
+  activeFarm = null;
+  ui.farmOverlay.classList.add('hidden');
+  document.body.classList.remove('phase-farm');
+  farmTouchInput.up = farmTouchInput.down = farmTouchInput.left = farmTouchInput.right = false;
+  if (state.activePlayground?.group) state.activePlayground.group.visible = true;
+  if (racersGroup) racersGroup.visible = true;
+  if (savedPlaygroundEnv) {
+    scene.background = savedPlaygroundEnv.background;
+    scene.fog = savedPlaygroundEnv.fog;
+    savedPlaygroundEnv = null;
+  }
+}
+
+function enterFarmMode() {
+  clearCountdownHideTimer();
+  entryCutscene.stop();
+  ui.entryOverlay.classList.add('hidden');
+  returnToFinishModal = false;
+  closeAllModals();
+  leaveGallery();
+  leaveFarmMode();
+  audio.unlock();
+  audio.resetCommentary(false);
+
+  if (state.activePlayground?.group) state.activePlayground.group.visible = false;
+  if (racersGroup) racersGroup.visible = false;
+  savedPlaygroundEnv = { background: scene.background, fog: scene.fog };
+  particles.clear();
+
+  const loadout = inventory.getLoadoutBonuses(state.raceMode);
+  activeFarm = buildFarmWorld(assets, scene, { loadout, profile, particles });
+
+  state.gamePhase = 'farm';
+  state.isPaused = false;
+  state.cameraMode = 'orbit';
+  controls.enabled = true;
+  controls.autoRotate = false;
+  controls.enablePan = false;
+  controls.minDistance = 4.5;
+  controls.maxDistance = 32;
+  controls.maxPolarAngle = Math.PI * 0.47;
+
+  document.body.classList.remove('phase-lobby', 'dock-collapsed', 'phase-racing');
+  document.body.classList.add('phase-farm');
+  ui.homeLobby.classList.add('hidden');
+  ui.topBar.classList.add('hidden');
+  ui.exploreCard.classList.add('hidden');
+  ui.playgroundDock.classList.add('hidden');
+  ui.telemetryPanel.classList.add('hidden');
+  ui.raceActionPad.classList.add('hidden');
+  ui.touchControls.classList.add('hidden');
+  ui.btnMobilePause.classList.add('hidden');
+  ui.pauseModal.classList.add('hidden');
+  ui.raceProgressBar.classList.add('hidden');
+  ui.countdownBanner.classList.add('hidden');
+  ui.celebrationOverlay.classList.add('hidden');
+  ui.finishModal.classList.add('hidden');
+  ui.farmOverlay.classList.remove('hidden');
+
+  camera.fov = 52;
+  camera.updateProjectionMatrix();
+  camera.position.set(1.5, 5.2, 16.5);
+  controls.target.set(0, 1.5, 2.0);
+  controls.update();
+
+  updateFarmHUD();
+  audio.triggerEntryLine('farmPlay', `🏡 ${profile.playerName} चा शेतकरी गोठा! गायी, बैल व घोड्यांसोबत वेळ घालवा!`, '👨‍🌾 शेतकरी (Farm)', null);
+}
+
+function updateFarmHUD() {
+  if (!activeFarm) return;
+  ui.farmBondPct.textContent = `${Math.round(activeFarm.stats.bond)}%`;
+  ui.farmFeedPct.textContent = `${Math.round(activeFarm.stats.feedLevel * 100)}%`;
+  ui.farmWaterPct.textContent = `${Math.round(activeFarm.stats.waterLevel * 100)}%`;
+  const near = activeFarm.getNearbyAction();
+  const kUse = isTouchMode ? 'TAP' : 'E';
+  ui.farmPrompt.textContent = near
+    ? `[${kUse}] ${near.label}`
+    : (isTouchMode ? 'Walk near animals, manger, water or Pickup!' : 'WASD / Arrows to Walk • E to Interact • Drag to Orbit');
+}
+
+function triggerFarmAction(forcedId = null) {
+  if (!activeFarm || state.gamePhase !== 'farm') return;
+  audio.unlock();
+  const res = activeFarm.performAction(forcedId);
+  if (!res) return;
+  haptic(16);
+  showActionPopup(res.msg);
+  if (res.id === 'race') {
+    startRace(false);
+    return;
+  }
+  if (farmCoinRewardsGiven < 5) {
+    farmCoinRewardsGiven += 1;
+    inventory.addCoins(15);
+  }
+  if (res.id === 'feed') {
+    audio.triggerEntryLine('farmFeed', 'शाब्बास माझ्या राजांनो! पोटभर हरभरा आणि हिरवा चारा खा!', '👨‍🌾 शेतकरी (Farm)', null);
+  } else if (res.id === 'water') {
+    audio.triggerEntryLine('farmWater', 'थंडगार विहिरीचं पाणी पी रे सोन्या! शर्यतीसाठी तयार हो!', '👨‍🌾 शेतकरी (Farm)', null);
+  } else if (res.id === 'play') {
+    audio.triggerEntryLine('farmPlay', 'अरे वा! काय मस्ती आलीये माझ्या पठ्यांना! लई भारी!', '👨‍🌾 शेतकरी (Farm)', null);
+    audio.playCrowdCheerSwell(0.5);
+  }
+  updateFarmHUD();
+}
+
+function finishEntryAndStartCountdown() {
+  if (state.gamePhase !== 'entry') return;
+  entryCutscene.stop();
+  ui.entryOverlay.classList.add('hidden');
+  state.gamePhase = 'countdown';
+  state.countdownLeft = 3.2;
+  state.lastCountdownInt = 4;
+
+  ui.topBar.classList.remove('hidden');
+  ui.telemetryPanel.classList.remove('hidden');
+  ui.raceActionPad.classList.remove('hidden');
+  ui.touchControls.classList.toggle('hidden', !isTouchMode);
+  ui.btnMobilePause.classList.toggle('hidden', !isTouchMode);
+  ui.raceProgressBar.classList.remove('hidden');
+  touchLayout.apply();
+  ui.countdownText.textContent = '३';
+  ui.countdownSub.textContent = 'PODIUM PRIZES • बक्षिसे';
+  document.getElementById('countdown-prizes').hidden = false;
+  ui.countdownBanner.classList.remove('hidden');
+  setCameraMode(settings.get('defaultCamera') || 'chase');
+  snapCameraToRacer();
+  haptic(25);
+}
+
 function enterLobbyMode() {
   clearCountdownHideTimer();
+  entryCutscene.stop();
+  ui.entryOverlay.classList.add('hidden');
+  leaveFarmMode();
   returnToFinishModal = false;
   audio.resetCommentary();
   leaveGallery();
@@ -1289,6 +1496,9 @@ function enterLobbyMode() {
 
 function enterExploreMode() {
   clearCountdownHideTimer();
+  entryCutscene.stop();
+  ui.entryOverlay.classList.add('hidden');
+  leaveFarmMode();
   returnToFinishModal = false;
   audio.resetCommentary();
   leaveGallery();
@@ -1342,8 +1552,11 @@ function enterExploreMode() {
   syncAllUI();
 }
 
-function startRace() {
+function startRace(skipEntry = false) {
   clearCountdownHideTimer();
+  entryCutscene.stop();
+  ui.entryOverlay.classList.add('hidden');
+  leaveFarmMode();
   returnToFinishModal = false;
   if (document.activeElement && !isTypingInInput() && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
@@ -1361,44 +1574,98 @@ function startRace() {
     obs.resolvedBy.clear();
   }
 
-  state.gamePhase = 'countdown';
-  state.countdownLeft = 3.2;
-  state.lastCountdownInt = 4;
   state.raceTime = 0;
   state.wasLeading = false;
   state.finalSprintAnnounced = false;
+  state.isPaused = false;
 
-  document.body.classList.remove('phase-lobby');
+  document.body.classList.remove('phase-lobby', 'phase-farm');
   document.body.classList.add('dock-collapsed', 'phase-racing');
 
   ui.homeLobby.classList.add('hidden');
-  ui.topBar.classList.remove('hidden');
   ui.exploreCard.classList.add('hidden');
   ui.playgroundDock.classList.add('hidden');
   ui.finishModal.classList.add('hidden');
   ui.celebrationOverlay.classList.add('hidden');
-  ui.telemetryPanel.classList.remove('hidden');
-  ui.raceActionPad.classList.remove('hidden');
-  ui.touchControls.classList.toggle('hidden', !isTouchMode);
-  ui.btnMobilePause.classList.toggle('hidden', !isTouchMode);
   ui.pauseModal.classList.add('hidden');
-  state.isPaused = false;
-  ui.raceProgressBar.classList.remove('hidden');
-  touchLayout.apply();
-  ui.countdownText.textContent = '३';
-  ui.countdownSub.textContent = 'PODIUM PRIZES • बक्षिसे';
-  document.getElementById('countdown-prizes').hidden = false;
-  ui.countdownBanner.classList.remove('hidden');
-  haptic(25);
 
   controls.minDistance = 6;
   controls.maxDistance = 240;
-  setCameraMode(settings.get('defaultCamera') || 'chase');
-
   const lanes = getGridLanes(state.racers.length - 1);
   state.racers.forEach((r, idx) => r.reset(track, lanes[idx]));
-  snapCameraToRacer();
   syncAllUI();
+
+  if (!skipEntry && settings.get('entryCutscene') && state.player) {
+    const resolvedStyle = resolveEntryStyle(settings.get('entryStyle'), state.level, state.playgroundIndex);
+    const styleInfo = ENTRY_STYLE_MAP[resolvedStyle] || ENTRY_STYLES[1];
+    const pg = PLAYGROUNDS[state.playgroundIndex];
+    const distName = (profile.district || 'Pune').split(' ')[0];
+
+    state.gamePhase = 'entry';
+    ui.topBar.classList.add('hidden');
+    ui.telemetryPanel.classList.add('hidden');
+    ui.raceActionPad.classList.add('hidden');
+    ui.touchControls.classList.add('hidden');
+    ui.btnMobilePause.classList.add('hidden');
+    ui.raceProgressBar.classList.add('hidden');
+    ui.countdownBanner.classList.add('hidden');
+    ui.entryStyleBadge.textContent = `${styleInfo.icon} ${styleInfo.label.toUpperCase()} (${styleInfo.marathi})`;
+    ui.entryTitle.textContent = `${profile.teamName} • ${pg.name}`;
+    ui.entryPhaseSub.textContent = '01 / 03 · PICKUP ARRIVAL';
+    ui.entryOverlay.classList.remove('hidden');
+
+    audio.playTutariFanfare(false);
+    entryCutscene.start({
+      scene,
+      assets,
+      track,
+      config: state.activePlayground.config,
+      player: state.player,
+      racers: state.racers,
+      profile,
+      mode: state.raceMode,
+      style: resolvedStyle,
+      particles,
+      sampleTerrainY: state.activePlayground.sampleTerrainY,
+      onPhaseLabel: (_st, ph) => {
+        ui.entryPhaseSub.textContent =
+          ph === 'ARRIVAL' ? '01 / 03 · PICKUP ARRIVAL' :
+          ph === 'UNLOAD'  ? '02 / 03 · RAMP UNLOADING' :
+                             '03 / 03 · YOKING & PHATA READY';
+      },
+      onCheer: (vol) => audio.playCrowdCheerSwell(vol),
+      onComment: (cat) => {
+        if (cat === 'entryArrival') {
+          audio.triggerEntryLine(
+            'entryArrival',
+            `आणि प्रेक्षको, आत्ता ${pg.marathi} आखाड्यात दाखल होतोय... ${distName} ची शान ${profile.teamName}! टाळ्यांचा कडकडाट होऊ द्या!`,
+            '🛻 प्रवेश उदघोषक (Entry!)',
+            '04_mahasangram'
+          );
+        } else if (cat === 'entryUnload') {
+          audio.triggerEntryLine(
+            'entryUnload',
+            state.raceMode === 'ghodabail'
+              ? `पिकअप रॅम्प उघडतोय! पहा ती घोडा-बैल जोडीची चाल — काय तो रुबाब!`
+              : `पिकअप रॅम्प उघडतोय! खिल्लार बैलजोडी मैदानात उतरलीये — नाद एकच बैलगाडा शर्यत!`,
+            '🎤 समालोचक (Unloading)',
+            '02_naad_ekach'
+          );
+        } else {
+          audio.triggerEntryLine(
+            'entryReady',
+            `अरे फाट्याचा ताण बघून बांध रे! ${profile.teamName} जोडी जुंपली आहे — आता सज्ज व्हा!`,
+            '🚩 झेंडा पंच (Phata)',
+            '01_shivaji_jay'
+          );
+        }
+      },
+    });
+    return;
+  }
+
+  state.gamePhase = 'entry';
+  finishEntryAndStartCountdown();
 }
 
 function setRaceMode(mode) {
@@ -1602,6 +1869,35 @@ function updateCamera(dt, elapsed) {
     camLookAt.y += 1.65;
     camera.position.lerp(camTargetPos, 1 - Math.exp(-16.0 * dt));
     camera.lookAt(camLookAt);
+  } else if (state.cameraMode === 'drone') {
+    const sway = Math.sin(elapsed * 0.55) * 6.5;
+    camTargetPos.copy(p).addScaledVector(camFwd, -12.5).addScaledVector(camRight, sway);
+    camTargetPos.y += 11.2 + Math.cos(elapsed * 0.4) * 1.4;
+    camLookAt.copy(p).addScaledVector(camFwd, 8.5);
+    camLookAt.y += 1.2;
+    camera.position.lerp(camTargetPos, 1 - Math.exp(-4.0 * dt));
+    camera.lookAt(camLookAt);
+  } else if (state.cameraMode === 'wheel') {
+    camTargetPos.copy(p).addScaledVector(camFwd, -2.85).addScaledVector(camRight, 2.35);
+    camTargetPos.y += 0.92 + shakeY * 0.9;
+    camLookAt.copy(p).addScaledVector(camFwd, 6.2);
+    camLookAt.y += 1.05;
+    camera.position.lerp(camTargetPos, 1 - Math.exp(-11.0 * dt));
+    camera.lookAt(camLookAt);
+  } else if (state.cameraMode === 'hero') {
+    camTargetPos.copy(p).addScaledVector(camFwd, 7.6).addScaledVector(camRight, -2.9);
+    camTargetPos.y += 1.85;
+    camLookAt.copy(p).addScaledVector(camFwd, -0.5);
+    camLookAt.y += 1.35;
+    camera.position.lerp(camTargetPos, 1 - Math.exp(-6.5 * dt));
+    camera.lookAt(camLookAt);
+  } else if (state.cameraMode === 'grandstand') {
+    camTargetPos.copy(p).addScaledVector(camFwd, 12.0).addScaledVector(camRight, -13.5);
+    camTargetPos.y += 5.4;
+    camLookAt.copy(p).addScaledVector(camFwd, 1.5);
+    camLookAt.y += 1.4;
+    camera.position.lerp(camTargetPos, 1 - Math.exp(-3.8 * dt));
+    camera.lookAt(camLookAt);
   }
 }
 
@@ -1623,11 +1919,25 @@ function startGulalCelebration(previewMode = false) {
   const lvCfg = state.levelConfig;
   const pg = PLAYGROUNDS[state.playgroundIndex];
   const finishSec = state.player ? (state.player.finishTime || state.raceTime || 28.42) : 28.42;
+  const winnerRacer = sorted[0];
+  const winnerMarginSec =
+    playerRank === 1
+      ? 0
+      : winnerRacer?.finished && state.player?.finished
+        ? Math.max(0, finishSec - winnerRacer.finishTime)
+        : Infinity;
 
-  let res = { passed: true, passRank: 1, newlyUnlockedLevel: null };
+  let res = {
+    passed: true,
+    reason: 'win',
+    marginSec: 0,
+    maxMarginSec: SECOND_PLACE_MAX_MARGIN_SEC,
+    passRank: 1,
+    newlyUnlockedLevel: null,
+  };
   let earnedCoins = lvCfg.coinReward;
   if (!previewMode) {
-    res = career.recordResult(state.level, playerRank, finishSec, state.raceMode);
+    res = career.recordResult(state.level, playerRank, finishSec, state.raceMode, winnerMarginSec);
     if (playerRank === 1 && state.activePlayground?.config?.props?.rain) {
       profile.stats.rainyWins = (profile.stats.rainyWins || 0) + 1;
     }
@@ -1739,26 +2049,47 @@ function finishCelebrationAndShowPodium() {
   ui.finishHeading.textContent = titles[playerRank - 1] || 'RACE COMPLETE!';
   ui.finishSub.textContent = `Level ${lvCfg.level} (${lvCfg.season.marathi}) • ${pg.marathi} • +🪙 ${earnedCoins} Coins`;
 
+  const maxGap = SECOND_PLACE_MAX_MARGIN_SEC.toFixed(1);
+  const gapStr = typeof res.marginSec === 'number' && Number.isFinite(res.marginSec)
+    ? `+${res.marginSec.toFixed(2)}s`
+    : null;
+
   if (res.passed && state.level < 100) {
-    ui.finishUnlockBanner.textContent = `🔓 LEVEL ${String(state.level + 1).padStart(2, '0')} UNLOCKED! Harder AI & Hazards Next!`;
+    const nextPad = String(state.level + 1).padStart(2, '0');
+    const alreadyOpen = !res.newlyUnlockedLevel;
+    ui.finishUnlockBanner.textContent =
+      res.reason === 'close_second' && gapStr
+        ? `🔥 CLOSE 2ND (${gapStr} ≤ ${maxGap}s)! ${alreadyOpen ? `LEVEL ${nextPad} READY!` : `LEVEL ${nextPad} UNLOCKED!`}`
+        : `🔓 WIN! ${alreadyOpen ? `LEVEL ${nextPad} READY!` : `LEVEL ${nextPad} UNLOCKED!`} Harder AI & Hazards Next!`;
     ui.finishUnlockBanner.classList.remove('hidden');
-    ui.btnNextLevel.textContent = `▶ Level ${String(state.level + 1).padStart(2, '0')} →`;
+    ui.btnNextLevel.textContent = `▶ Level ${nextPad} →`;
     ui.btnNextLevel.disabled = false;
   } else if (state.level === 100 && res.passed) {
-    ui.finishUnlockBanner.textContent = '👑 ALL 100 LEVELS CONQUERED — MAHASHARYAT SAMRAT!';
+    ui.finishUnlockBanner.textContent =
+      res.reason === 'close_second' && gapStr
+        ? `👑 CLOSE 2ND (${gapStr} ≤ ${maxGap}s) — ALL 100 LEVELS CONQUERED!`
+        : '👑 ALL 100 LEVELS CONQUERED — MAHASHARYAT SAMRAT!';
     ui.finishUnlockBanner.classList.remove('hidden');
     ui.btnNextLevel.textContent = '👑 Replay Level 100';
     ui.btnNextLevel.disabled = false;
   } else if (state.level === 100 && !res.passed) {
-    ui.finishUnlockBanner.textContent = `Finish #${res.passRank} to become Mahasharyat Samrat!`;
+    ui.finishUnlockBanner.textContent =
+      res.reason === 'margin_too_wide' && gapStr
+        ? `🔒 2ND (${gapStr} > ${maxGap}s) — Win or finish 2nd within ${maxGap}s to conquer Lv 100!`
+        : `🔒 Win Level 100 (or finish 2nd within ${maxGap}s) to become Mahasharyat Samrat!`;
     ui.finishUnlockBanner.classList.remove('hidden');
-    ui.btnNextLevel.textContent = '🔒 Win Level 100';
+    ui.btnNextLevel.textContent = '🔒 Win / 2nd ≤ 5s';
     ui.btnNextLevel.disabled = true;
   } else {
-    ui.finishUnlockBanner.textContent = `Finish #${res.passRank} or better to unlock Level ${state.level + 1}!`;
+    const nextLv = state.level + 1;
+    ui.finishUnlockBanner.textContent =
+      res.reason === 'margin_too_wide' && gapStr
+        ? `🔒 2ND (${gapStr} > ${maxGap}s) — Win or finish 2nd within ${maxGap}s to unlock Level ${nextLv}!`
+        : `🔒 Finish 1st — or 2nd within ${maxGap}s — to unlock Level ${nextLv}!`;
     ui.finishUnlockBanner.classList.remove('hidden');
-    ui.btnNextLevel.textContent = career.isUnlocked(state.level + 1) ? `▶ Level ${state.level + 1} →` : '🔒 Beat Level First';
-    ui.btnNextLevel.disabled = !career.isUnlocked(state.level + 1);
+    const nextUnlocked = career.isUnlocked(nextLv);
+    ui.btnNextLevel.textContent = nextUnlocked ? `▶ Level ${nextLv} →` : `🔒 Need 1st or 2nd ≤ ${maxGap}s`;
+    ui.btnNextLevel.disabled = !nextUnlocked;
   }
 
   // Announce newly unlocked Bull / Horse / Chhakda / Accessory in Inventory!
@@ -1774,11 +2105,18 @@ function finishCelebrationAndShowPodium() {
     ui.finishGearBanner.classList.add('hidden');
   }
 
+  const leadTime = sorted[0]?.finished ? sorted[0].finishTime : null;
   ui.finishLeaderboard.innerHTML = sorted
     .map((r, idx) => {
-      const timeStr = r.finished
-        ? `${r.finishTime.toFixed(3)}s`
-        : `${Math.round((r.distance / state.activePlayground.track.raceLength) * 100)}%`;
+      let timeStr;
+      if (r.finished) {
+        const gap = idx > 0 && leadTime !== null ? Math.max(0, r.finishTime - leadTime) : 0;
+        timeStr = idx > 0 && leadTime !== null
+          ? `${r.finishTime.toFixed(3)}s (+${gap.toFixed(2)}s)`
+          : `${r.finishTime.toFixed(3)}s`;
+      } else {
+        timeStr = `${Math.round((r.distance / state.activePlayground.track.raceLength) * 100)}%`;
+      }
       return `
         <div class="board-row ${r.isPlayer ? 'is-player' : ''}">
           <span>#${idx + 1} &nbsp; ${escapeHtml(r.team.name)}</span>
@@ -1974,6 +2312,29 @@ window.addEventListener('keydown', (e) => {
   audio.unlock();
   keys.add(e.code);
 
+  if (state.gamePhase === 'entry') {
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || matchesBinding(b, 'boost', e.code) || matchesBinding(b, 'start', e.code)) {
+      e.preventDefault();
+      finishEntryAndStartCountdown();
+    }
+    return;
+  }
+
+  if (state.gamePhase === 'farm') {
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      enterLobbyMode();
+      return;
+    }
+    if (!e.repeat && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+      e.preventDefault();
+      triggerFarmAction();
+      return;
+    }
+    if (e.code.startsWith('Arrow')) e.preventDefault();
+    return;
+  }
+
   if (['replay', 'celebrating'].includes(state.gamePhase) &&
       (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || matchesBinding(b, 'boost', e.code) || matchesBinding(b, 'start', e.code))) {
     e.preventDefault();
@@ -2111,6 +2472,18 @@ function renderSettingsModal() {
   };
 
   if (tab === 'graphics') {
+    addSegRow(
+      'Visual Theme / Color Grade',
+      'Polish Cinema enhances sunlight, contrast & filmic depth with zero FPS loss (रंग थीम)',
+      VISUAL_THEMES.map((t) => ({ value: t.id, label: `${t.icon} ${t.label}` })),
+      settings.get('visualTheme'),
+      (v) => {
+        settings.set('visualTheme', v);
+        applyVisualTheme();
+        const t = getVisualTheme(v);
+        showActionPopup(`${t.icon} THEME: ${t.label.toUpperCase()}`);
+      }
+    );
     addSegRow(
       'Graphics Quality Preset',
       'Quickly balance visual richness & silky frame rate (ग्राफिक्स दर्जा)',
@@ -2425,7 +2798,7 @@ function renderSettingsModal() {
         body.appendChild(row);
       });
     });
-  } else {
+  } else if (tab === 'gameplay') {
     if (!isTouchMode) {
       const isFull = Boolean(document.fullscreenElement);
       addSegRow(
@@ -2447,13 +2820,30 @@ function renderSettingsModal() {
         (v) => { settings.set('pauseOnBlur', v); }
       );
     }
+    addToggleRow(
+      'Grand Pickup Entry Cutscene',
+      'Watch your bulls/horse arrive in a decorated Pickup Tempo & unload at each ground',
+      settings.get('entryCutscene'),
+      (v) => { settings.set('entryCutscene', v); }
+    );
+    addSegRow(
+      'Maidaan Entry Style',
+      'Choose how your Bailgada / Ghoda-Bail enters the arena before launch',
+      ENTRY_STYLES.map((s) => ({ value: s.id, label: `${s.icon} ${s.label}` })),
+      settings.get('entryStyle'),
+      (v) => { settings.set('entryStyle', v); }
+    );
     addSegRow(
       'Default Race Camera Angle',
-      'Preferred camera perspective when launching from Phata',
+      '8 cinematic views — press C during a race to switch live!',
       [
         { value: 'chase', label: '🎥 Chase' },
         { value: 'broadcast', label: '📺 Side TV' },
-        { value: 'jockey', label: '🤠 Jockey POV' },
+        { value: 'jockey', label: '🤠 Jockey' },
+        { value: 'drone', label: '🚁 Drone' },
+        { value: 'wheel', label: '🛞 Wheel' },
+        { value: 'hero', label: '🐂 Hero Front' },
+        { value: 'grandstand', label: '👥 Stand' },
         { value: 'orbit', label: '🌐 Orbit' },
       ],
       settings.get('defaultCamera'),
@@ -2483,6 +2873,138 @@ function renderSettingsModal() {
         if (!v) ui.voiceToast.classList.add('hidden');
       }
     );
+  } else if (tab === 'about') {
+    const hero = document.createElement('div');
+    hero.className = 'brand-hero-card';
+    hero.innerHTML = `
+      <div class="brand-hero-logos">
+        <img class="brand-hero-game" src="./mahasharyat-logo.png" alt="MAHASHARYAT" />
+        <div class="brand-hero-divider"></div>
+        <img class="brand-hero-studio" src="./studio/DecoderSolution-light.svg" alt="DecoderSolution" />
+      </div>
+      <div class="brand-hero-meta">
+        <strong>MAHASHARYAT — 3D Bailgada &amp; Ghoda-Bail Sharyat</strong>
+        <span class="owner-line">DecoderSolution · Owned by Amol V Kandekar</span>
+        <small>Owner &amp; Developer: <strong>Amol V Kandekar</strong><br>Version 1.1.0 · App ID: <code>com.mahasharyat.app</code> · 100% Offline Edition</small>
+      </div>
+    `;
+    body.appendChild(hero);
+
+    const actions = document.createElement('div');
+    actions.className = 'info-actions-row';
+    actions.innerHTML = `
+      <button type="button" class="studio-replay-btn" id="btn-replay-studio-intro">▶ Watch DecoderSolution Intro</button>
+      <button type="button" class="info-jump-btn" data-jump-tab="privacy">🔒 Privacy Policy</button>
+      <button type="button" class="info-jump-btn" data-jump-tab="credits">🎬 Credits &amp; Voice Artist</button>
+    `;
+    actions.querySelector('#btn-replay-studio-intro').addEventListener('click', () => {
+      audio.unlock();
+      playStudioIntro({ muted: audio.muted || settings.get('masterVolume') === 0, allowSkip: true, respectReducedMotion: false });
+    });
+    actions.querySelectorAll('[data-jump-tab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.activeSettingsTab = b.dataset.jumpTab;
+        renderSettingsModal();
+      });
+    });
+    body.appendChild(actions);
+
+    const grid = document.createElement('div');
+    grid.className = 'info-kv-grid';
+    grid.innerHTML = `
+      <div class="info-card">
+        <h4>Company &amp; Studio</h4>
+        <strong>DecoderSolution</strong>
+        <p>Independent game &amp; software studio owned by <strong>Amol V Kandekar</strong>.</p>
+      </div>
+      <div class="info-card">
+        <h4>Owner &amp; Developer</h4>
+        <strong>Amol V Kandekar</strong>
+        <p>Concept, direction, 3D gameplay engineering, Android &amp; Windows packaging, UI/UX, and audio integration.</p>
+      </div>
+      <div class="info-card">
+        <h4>About the Game</h4>
+        <p>A 100% offline Maharashtra Bailgada &amp; Ghoda-Bail Sharyat 3D game with 10 grounds, 100 progressive levels, 4 seasons, Open-World <em>Shetkari Gotha</em> farm, realistic Pickup Entry, 8 cameras, 5 visual themes, synthesized Marathi band, and 16 cleaned live Marathi commentary clips.</p>
+      </div>
+      <div class="info-card">
+        <h4>Official Source &amp; Support</h4>
+        <p>Repository: <code>github.com/AmolVKandekar/MAHASHARYAT</code><br>Platforms: Android (APK / AAB), Windows Desktop &amp; Web<br>© 2026 DecoderSolution · Amol V Kandekar</p>
+      </div>
+    `;
+    body.appendChild(grid);
+  } else if (tab === 'privacy') {
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:9px;';
+    wrap.innerHTML = `
+      <div class="info-card">
+        <h4>Privacy Policy — MAHASHARYAT</h4>
+        <p><strong>Effective Date:</strong> December 16, 2026 · <strong>App ID:</strong> <code>com.mahasharyat.app</code></p>
+      </div>
+      <div class="info-card">
+        <h4>1. Zero Personal Data Collection</h4>
+        <p>MAHASHARYAT is a <strong>100% offline</strong> game. It does <strong>not</strong> collect, transmit, store on servers, or sell any personal data — including names, emails, phone numbers, location, advertising IDs, analytics, contacts, photos, microphone audio, camera data, or payments.</p>
+      </div>
+      <div class="info-card">
+        <h4>2. Permissions Used</h4>
+        <ul>
+          <li><strong>No <code>INTERNET</code> permission:</strong> Works fully offline, even in Airplane Mode.</li>
+          <li><strong>Vibration (<code>VIBRATE</code>):</strong> Optional haptic feedback for jumps, Nitro, and finishes (toggle in <strong>Settings → Vehicle</strong>).</li>
+          <li><strong>On-device TTS (<code>TTS_SERVICE</code>):</strong> Optional offline Marathi/Hindi commentary via your device's built-in speech engine when <em>Recorded voices only</em> is turned off.</li>
+        </ul>
+      </div>
+      <div class="info-card">
+        <h4>3. Local On-Device Storage</h4>
+        <p>Player profile, unlocked levels, equipped bulls/horses/carts, podium trophy collection, settings, and touch button layouts are stored <strong>exclusively on your device</strong>. You can reset anytime via <strong>Profile → Reset Stats</strong>, <strong>Settings → Reset</strong>, or by clearing app storage / uninstalling.</p>
+      </div>
+      <div class="info-card">
+        <h4>4. No Ads, Trackers &amp; Safe for All Ages</h4>
+        <p>Zero advertisements, zero third-party analytics SDKs, zero crash-reporting trackers, and zero external web links during gameplay. Safe for players of all ages.</p>
+      </div>
+      <div class="info-card">
+        <h4>5. Support &amp; Updates</h4>
+        <p>If future versions add optional online features, this policy will be updated before release. For questions or support, open an issue at: <code>github.com/AmolVKandekar/MAHASHARYAT/issues</code></p>
+      </div>
+    `;
+    body.appendChild(wrap);
+  } else if (tab === 'credits') {
+    const voiceChips = REAL_DIALOGUES.map(
+      (d) => `<span>${escapeHtml(d.icon)} ${escapeHtml(d.title)}</span>`
+    ).join('');
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:9px;';
+    wrap.innerHTML = `
+      <div class="info-card">
+        <h4>Owner, Director &amp; Lead Developer</h4>
+        <strong>Amol V Kandekar</strong>
+        <p>Game Design, 3D World &amp; Gameplay Engineering, Pickup &amp; Entry Cinematics, Open-World <em>Shetkari Gotha</em>, Custom Controls, Android APK/AAB &amp; Windows Desktop Builds.</p>
+      </div>
+      <div class="voice-credit-highlight">
+        <h4>🎙️ SPECIAL CREDIT — VOICE ARTIST &amp; MARATHI COMMENTARY (खास आभार — समालोचक)</h4>
+        <strong>Nashik Hind Kesari &amp; Maharashtra Maidan Sharyat Voice Artist(s)</strong>
+        <p>Heartfelt gratitude to the talented <strong>Marathi Sharyat Voice Artist &amp; Live Maidan Commentators</strong> whose iconic, energetic voices bring every start, overtake, Gulal celebration, and victory to life across all 16 offline dialogue recordings (<em>मैदान उदघोषक · मुख्य समालोचक · फडावरचा आवाज · जत्रा समालोचन</em>).</p>
+        <div class="credits-voice-chips">${voiceChips}</div>
+      </div>
+      <div class="info-kv-grid">
+        <div class="info-card">
+          <h4>Studio Brand &amp; Intro</h4>
+          <strong>DecoderSolution</strong>
+          <p>3D animated studio intro video (landscape &amp; portrait), SVG branding, and stereo intro cue. Wordmark uses Montserrat (SIL Open Font License).</p>
+        </div>
+        <div class="info-card">
+          <h4>Audio &amp; Folk Band</h4>
+          <p>Voice restoration &amp; offline mastering pipeline (24 kHz mono WAV). Real-time Web Audio synthesized Marathi Dhol, Halgi, Solapuri Sambal, Tasha, Zanj, Folk Banjo &amp; Tutari Horn.</p>
+        </div>
+        <div class="info-card">
+          <h4>Technology &amp; Assets</h4>
+          <p>Blender 3D modeling, Three.js WebGL renderer, Vite, Capacitor Android runtime, Microsoft Edge WebView2 desktop shell, and sharp image processing.</p>
+        </div>
+        <div class="info-card">
+          <h4>Cultural Dedication</h4>
+          <p>Dedicated with respect to Maharashtra's <strong>Shetkari</strong> (farmers), <strong>Gadimalaks</strong>, Khillar bulls, Marwari horses, and Bailgada &amp; Ghoda-Bail Sharyat fans everywhere. 🚩</p>
+        </div>
+      </div>
+    `;
+    body.appendChild(wrap);
   }
 }
 
@@ -2623,6 +3145,38 @@ const openMapsModal = () => {
 // Lobby & Modal Buttons
 ui.btnLobbyStart.addEventListener('click', () => startRace());
 ui.lobbyBtnExplore.addEventListener('click', () => { audio.unlock(); enterExploreMode(); });
+ui.lobbyBtnTheme?.addEventListener('click', () => {
+  audio.unlock();
+  const cur = settings.get('visualTheme');
+  const nextId = VISUAL_THEME_ORDER[(VISUAL_THEME_ORDER.indexOf(cur) + 1) % VISUAL_THEME_ORDER.length];
+  settings.set('visualTheme', nextId);
+  applyVisualTheme();
+  const t = getVisualTheme(nextId);
+  showActionPopup(`${t.icon} THEME: ${t.label.toUpperCase()} (${t.marathi})`);
+});
+ui.lobbyOpenFarm?.addEventListener('click', () => enterFarmMode());
+ui.btnSkipEntry?.addEventListener('click', () => {
+  audio.unlock();
+  haptic(12);
+  finishEntryAndStartCountdown();
+});
+ui.btnFarmLobby?.addEventListener('click', () => enterLobbyMode());
+ui.btnFarmRace?.addEventListener('click', () => startRace(false));
+ui.btnFarmFeed?.addEventListener('click', () => triggerFarmAction('feed'));
+ui.btnFarmWater?.addEventListener('click', () => triggerFarmAction('water'));
+ui.btnFarmPlay?.addEventListener('click', () => triggerFarmAction('play'));
+
+ui.farmTouchPad?.querySelectorAll('button[data-fdir]').forEach((btn) => {
+  const dir = btn.dataset.fdir;
+  const setDir = (on) => {
+    farmTouchInput[dir] = on;
+    btn.classList.toggle('pressed', on);
+  };
+  btn.addEventListener('pointerdown', (e) => { e.preventDefault(); audio.unlock(); setDir(true); });
+  btn.addEventListener('pointerup', (e) => { e.preventDefault(); setDir(false); });
+  btn.addEventListener('pointercancel', () => setDir(false));
+  btn.addEventListener('pointerleave', () => setDir(false));
+});
 ui.lobbyBtnSeason.addEventListener('click', () => { audio.unlock(); cycleSeason(); });
 ui.btnBackLobby.addEventListener('click', () => enterLobbyMode());
 ui.btnFinishLobby.addEventListener('click', () => enterLobbyMode());
@@ -2645,6 +3199,7 @@ ui.btnResetStats.addEventListener('click', () => {
   if (confirm('Reset career stats and records?')) {
     profile.resetStats();
     career.resetCareer();
+    if (!career.isUnlocked(state.level)) selectLevel(1, true);
     renderProfileModal();
     syncAllUI();
   }
@@ -2720,6 +3275,14 @@ ui.settingsTabs.querySelectorAll('.set-tab').forEach((btn) => {
   });
 });
 
+document.querySelectorAll('#lobby-studio-footer [data-open-info]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    listeningKeyTarget = null;
+    state.activeSettingsTab = btn.dataset.openInfo || 'about';
+    openSettingsModal();
+  });
+});
+
 // End-of-Race Grand Gulal Celebration Instant SKIP Button!
 ui.btnSkipCelebration.addEventListener('click', () => {
   audio.unlock();
@@ -2751,6 +3314,7 @@ document.querySelectorAll('.preset-btn').forEach((btn) => {
 
 ui.chkUnlockAll.addEventListener('change', (e) => {
   career.setUnlockAll(e.target.checked);
+  if (!career.isUnlocked(state.level)) selectLevel(career.highestUnlocked, true);
   buildLevelsModal();
   syncAllUI();
 });
@@ -3002,6 +3566,14 @@ window.onAndroidBackPressed = () => {
   if (!ui.settingsModal.classList.contains('hidden')) { ui.btnCloseSettings.click(); return true; }
   if (!ui.inventoryModal.classList.contains('hidden')) { ui.btnCloseInventory.click(); return true; }
   if (previewMode !== null) { enterLobbyMode(); return true; }
+  if (state.gamePhase === 'entry') {
+    finishEntryAndStartCountdown();
+    return true;
+  }
+  if (state.gamePhase === 'farm') {
+    enterLobbyMode();
+    return true;
+  }
   if (state.gamePhase === 'celebrating' || state.gamePhase === 'replay') {
     finishCelebrationAndShowPodium();
     return true;
@@ -3159,12 +3731,46 @@ function animate() {
     return;
   }
 
+  if (state.gamePhase === 'farm' && activeFarm) {
+    const b = getBindings();
+    const moveFwd = (isAnyHeld(b, 'throttle', keys) || farmTouchInput.up ? 1 : 0) - (isAnyHeld(b, 'brake', keys) || farmTouchInput.down ? 1 : 0);
+    const moveSide = (isAnyHeld(b, 'steerRight', keys) || farmTouchInput.right ? 1 : 0) - (isAnyHeld(b, 'steerLeft', keys) || farmTouchInput.left ? 1 : 0);
+    // Walk relative to current camera horizontal facing direction!
+    const viewDir = new THREE.Vector3();
+    camera.getWorldDirection(viewDir);
+    viewDir.y = 0;
+    if (viewDir.lengthSq() < 0.001) viewDir.set(0, 0, -1);
+    viewDir.normalize();
+    const viewRight = new THREE.Vector3().crossVectors(viewDir, THREE.Object3D.DEFAULT_UP).normalize();
+    const mx = viewDir.x * moveFwd + viewRight.x * moveSide;
+    const mz = viewDir.z * moveFwd + viewRight.z * moveSide;
+    const prevX = activeFarm.farmer.position.x;
+    const prevZ = activeFarm.farmer.position.z;
+    activeFarm.update(dt, elapsed, { moveX: mx, moveZ: mz, run: keys.has('ShiftLeft') || keys.has('ShiftRight') });
+    // Shift camera smoothly with the walking farmer while preserving player's 360° orbit angle!
+    const dx = activeFarm.farmer.position.x - prevX;
+    const dz = activeFarm.farmer.position.z - prevZ;
+    camera.position.x += dx;
+    camera.position.z += dz;
+    controls.target.set(activeFarm.farmer.position.x, 1.45, activeFarm.farmer.position.z);
+    controls.update();
+    particles.update(dt, activeFarm.farmer.position);
+    audio.update(dt, { phase: 'lobby', speed: 0, progress: 0, isWet: false, boosting: false, nitroActive: false, airborne: false });
+    hudElapsed += dt;
+    if (hudElapsed >= 0.14) {
+      updateFarmHUD();
+      hudElapsed = 0;
+    }
+    renderer.render(scene, camera);
+    return;
+  }
+
   if (state.activePlayground) {
     const { track, config, obstacles } = state.activePlayground;
     const progress = state.player ? THREE.MathUtils.clamp(state.player.distance / track.raceLength, 0, 1) : 0;
 
     audio.update(dt, {
-      phase: state.gamePhase === 'replay' ? 'celebrating' : state.gamePhase,
+      phase: state.gamePhase === 'replay' || state.gamePhase === 'entry' ? 'celebrating' : state.gamePhase,
       speed: state.player ? state.player.speed : 0,
       progress,
       isWet: config.surface.wet,
@@ -3174,6 +3780,14 @@ function animate() {
     });
 
     const focus = state.player ? state.player.root.position : camera.position;
+    if (state.gamePhase === 'entry') {
+      const done = entryCutscene.update(dt, elapsed, track, camera);
+      state.activePlayground.update(elapsed, dt, Math.max(0.75, audio.beatPulse), focus, camera.position);
+      particles.update(dt, focus);
+      renderer.render(scene, camera);
+      if (done) finishEntryAndStartCountdown();
+      return;
+    }
     if (state.gamePhase === 'replay') {
       const angle = finishReplay.index;
       const held = finishReplay.atLine;
@@ -3310,6 +3924,19 @@ function animate() {
 async function init() {
   buildPlaygroundUI();
 
+  const bootParams = new URLSearchParams(window.location.search);
+  const skipIntro =
+    bootParams.get('skipIntro') === '1' ||
+    Boolean(bootParams.get('view')) ||
+    Boolean(bootParams.get('open'));
+  const introPromise = skipIntro
+    ? Promise.resolve('skipped-param')
+    : playStudioIntro({
+        muted: audio.muted || settings.get('masterVolume') === 0,
+        allowSkip: true,
+        respectReducedMotion: true,
+      });
+
   try {
     await assets.loadAll((progress, key) => {
       ui.loadingBar.style.width = `${Math.round(progress * 100)}%`;
@@ -3341,9 +3968,11 @@ async function init() {
 
     const reqView = params.get('view');
     if (reqView === 'explore') enterExploreMode();
-    else if (reqView === 'race') startRace();
+    else if (reqView === 'farm') enterFarmMode();
+    else if (reqView === 'entry') startRace(false);
+    else if (reqView === 'race') startRace(true);
     else if (reqView === 'celebrate') {
-      startRace();
+      startRace(true);
       // Place all carts right past Finish Kaman for instant Grand Gulal Celebration preview!
       const tr = state.activePlayground.track;
       state.racers.forEach((r, idx) => {
@@ -3361,7 +3990,12 @@ async function init() {
     else if (reqOpen === 'missions') openMissionsModal();
     else if (reqOpen === 'soundboard') openSoundboardModal();
     else if (reqOpen === 'settings') openSettingsModal();
+    else if (reqOpen === 'about' || reqOpen === 'privacy' || reqOpen === 'credits') {
+      state.activeSettingsTab = reqOpen;
+      openSettingsModal();
+    }
 
+    await introPromise;
     ui.loadingOverlay.classList.add('fade-out');
     setTimeout(() => ui.loadingOverlay.classList.add('hidden'), 500);
 

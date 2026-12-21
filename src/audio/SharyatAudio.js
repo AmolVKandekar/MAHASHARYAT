@@ -69,6 +69,27 @@ const MARATHI_SHOUTS = {
     { mr: 'छान टक्कर दिली! पुढच्या फेरीत गुलाल नक्की आपलाच!', speech: 'Chhan takkar dili! Pudhchya ferit gulal nakki aapalach!', speaker: '🎤 समालोचक (Commentator)', pitch: 1.02, rate: 1.10 },
     { mr: 'हार मानू नकोस! नायट्रो आणि उडी योग्य वेळी वापर — जिंकशील!', speech: 'Haar manu nakos! Nitro aani udi yogya veli wapar, jinkshil!', speaker: '🎤 समालोचक (Commentator)', pitch: 1.04, rate: 1.12 },
   ],
+  entryArrival: [
+    { mr: 'पिकअप टेम्पो आखाड्यात दाखल! महाराष्ट्राच्या मातीतला अस्सल राजा येत आहे!', speech: 'Pickup tempo aakhadyat daakhal! Aamcha raja yet aahe!', speaker: '🛻 प्रवेश उदघोषक (Entry!)', pitch: 1.08, rate: 1.12 },
+    { mr: 'टाळ्यांचा कडकडाट होऊ द्या मंडळी! ढोल-ताशांच्या गजरात शानदार एन्ट्री!', speech: 'Talyaancha kadkadat hou dya mandali! Shandar entry!', speaker: '🥁 मिरवणूक (Royal Entry)', pitch: 1.12, rate: 1.14 },
+  ],
+  entryUnload: [
+    { mr: 'रॅम्प उघडतोय! पहा ती चाल, काय तो रुबाब — मैदान गाजवायला उतरलेत!', speech: 'Ramp ughadtoy! Paha ti chaal, kay to rubab!', speaker: '🎤 समालोचक (Unloading)', pitch: 1.10, rate: 1.14 },
+    { mr: 'नजर लागू नये म्हणून काजळ आणि गोंड्यांची सजावट! काय देखणी जोडी!', speech: 'Kay dekhni jodi! Maidan gaajvayala utarlet!', speaker: '👥 प्रेक्षक (Crowd)', pitch: 1.16, rate: 1.14 },
+  ],
+  entryReady: [
+    { mr: 'अरे जरा फाट्याचा ताण बघून बांध रे! जोडी जुंपली आहे — आता सज्ज!', speech: 'Faatyacha taan baghun baandh re! Jodi jumpli aahe, sajja!', speaker: '🚩 झेंडा पंच (Phata)', pitch: 1.04, rate: 1.12 },
+    { mr: 'नाद करायचा नाय! फटा सज्ज — आता सुरू होणार थरार!', speech: 'Naad karaycha nay! Phata sajja, aata suru honar tharar!', speaker: '🚩 झेंडा पंच (Phata)', pitch: 1.08, rate: 1.15 },
+  ],
+  farmFeed: [
+    { mr: 'शाब्बास माझ्या राजांनो! पोटभर हरभरा आणि हिरवा चारा खा!', speech: 'Shabbas mazya rajanno! Potbhar hirva chara kha!', speaker: '👨‍🌾 शेतकरी (Farm)', pitch: 1.02, rate: 1.08 },
+  ],
+  farmWater: [
+    { mr: 'थंडगार विहिरीचं पाणी पी रे सोन्या! शर्यतीसाठी तयार हो!', speech: 'Thandgar paani pi re sonya! Sharyatisathi tayar ho!', speaker: '👨‍🌾 शेतकरी (Farm)', pitch: 1.04, rate: 1.08 },
+  ],
+  farmPlay: [
+    { mr: 'अरे वा! काय मस्ती आलीये माझ्या पठ्यांना! लई भारी!', speech: 'Are wah! Kay masti aaliye mazya pathyanna!', speaker: '👨‍🌾 शेतकरी (Farm)', pitch: 1.10, rate: 1.12 },
+  ],
 };
 
 // Authentic 16-step Maharashtra Sharyat Halgi + Dhol + Sambal + Tasha + Zanj + Banjo Pattern!
@@ -488,6 +509,28 @@ export class SharyatAudio {
     const picked = pool[Math.floor(Math.random() * pool.length)];
     this.lastClipByCategory[category] = picked.id;
     return picked;
+  }
+
+  /**
+   * Personalized Grand Entry / Farm commentary announcement.
+   * Shows the live Marathi chyron AND pairs authentic Hindkesari audio (never consumes race heat lines).
+   */
+  triggerEntryLine(category, customMarathi, speaker, clipId = null) {
+    if (this.muted || !this.voicesEnabled) return;
+    if (this.onVoiceShout && customMarathi) {
+      this.onVoiceShout(customMarathi, speaker, {
+        isRealAudio: Boolean(clipId),
+        style: this.getVoiceStyleInfo(),
+        durationMs: 3200,
+      });
+    }
+    if (clipId && this.ctx && this.ctx.state === 'running') {
+      this.playRealDialogue(clipId, { priority: false, allowRepeat: true });
+      return;
+    }
+    if (!this.realClipsOnly) {
+      this.triggerMarathiVoice(category, true);
+    }
   }
 
   /**

@@ -39,7 +39,10 @@ export function getDefaultSettings(isMobile = false) {
     keyBindings: getDefaultKeyBindings(),
 
     // 🎮 Camera & Gameplay
-    defaultCamera: 'chase',                       // 'chase' | 'broadcast' | 'jockey' | 'orbit'
+    visualTheme: 'polish',                        // 'natural' | 'polish' | 'royal' | 'golden' | 'vintage'
+    entryCutscene: true,                          // Grand Pickup Arrival cutscene before race
+    entryStyle: 'auto',                           // 'auto' | 'pickup' | 'procession' | 'champion'
+    defaultCamera: 'chase',                       // 'chase' | 'broadcast' | 'jockey' | 'drone' | 'wheel' | 'hero' | 'grandstand' | 'orbit'
     cameraShake: true,
     finishReplay: true,
     showVoiceTicker: true,

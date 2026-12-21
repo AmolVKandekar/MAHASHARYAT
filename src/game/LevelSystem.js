@@ -145,6 +145,47 @@ export const DIFFICULTY_PRESETS = {
 
 const STORAGE_KEY = 'sharyat3d_career_v3';
 
+export const SECOND_PLACE_MAX_MARGIN_SEC = 5.0;
+
+/**
+ * Evaluates whether a race finish unlocks the next level:
+ *  - 1st place (WIN): always unlocks next level
+ *  - 2nd place: unlocks ONLY if finishing within 5.0s behind 1st place
+ *  - 3rd place or lower: next level remains locked
+ */
+export function evaluateLevelUnlock(rank, winnerMarginSec = null) {
+  const validMargin =
+    typeof winnerMarginSec === 'number' &&
+    Number.isFinite(winnerMarginSec) &&
+    winnerMarginSec >= 0
+      ? winnerMarginSec
+      : null;
+
+  if (rank === 1) {
+    return {
+      passed: true,
+      reason: 'win',
+      marginSec: 0,
+      maxMarginSec: SECOND_PLACE_MAX_MARGIN_SEC,
+    };
+  }
+  if (rank === 2) {
+    const passed = validMargin !== null && validMargin <= SECOND_PLACE_MAX_MARGIN_SEC;
+    return {
+      passed,
+      reason: passed ? 'close_second' : 'margin_too_wide',
+      marginSec: validMargin,
+      maxMarginSec: SECOND_PLACE_MAX_MARGIN_SEC,
+    };
+  }
+  return {
+    passed: false,
+    reason: 'rank_too_low',
+    marginSec: validMargin,
+    maxMarginSec: SECOND_PLACE_MAX_MARGIN_SEC,
+  };
+}
+
 export function getTierForLevel(level) {
   const lv = Math.max(1, Math.min(100, Math.round(level)));
   const idx = Math.floor((lv - 1) / 10);
@@ -271,8 +312,8 @@ export class CareerProgress {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (typeof parsed.highestUnlocked === 'number') {
-        this.highestUnlocked = Math.max(1, Math.min(100, parsed.highestUnlocked));
+      if (typeof parsed.highestUnlocked === 'number' && Number.isFinite(parsed.highestUnlocked)) {
+        this.highestUnlocked = Math.max(1, Math.min(100, Math.floor(parsed.highestUnlocked)));
       }
       if (typeof parsed.unlockAllSandbox === 'boolean') {
         this.unlockAllSandbox = parsed.unlockAllSandbox;
@@ -304,7 +345,7 @@ export class CareerProgress {
     return this.unlockAllSandbox || level <= this.highestUnlocked;
   }
 
-  recordResult(level, rank, finishTime, mode) {
+  recordResult(level, rank, finishTime, mode, winnerMarginSec = null) {
     const prev = this.records[level];
     const improved =
       !prev ||
@@ -318,17 +359,25 @@ export class CareerProgress {
       this.records[level] = { ...best, prizePlaces: wonPrize ? [...places, rank] : places };
     }
 
-    // Strict progression: must finish 1st (or top 2 on Lv 1-15) to unlock Level + 1!
-    const passRank = level >= 16 ? 1 : 2;
-    const passed = rank <= passRank;
+    // Strict sequential progression: Win (1st) OR finish 2nd within 5.0s of 1st place!
+    const unlock = evaluateLevelUnlock(rank, winnerMarginSec);
     let newlyUnlockedLevel = null;
-    if (passed && level >= this.highestUnlocked && level < 100) {
+    if (unlock.passed && level === this.highestUnlocked && level < 100) {
       this.highestUnlocked = level + 1;
       newlyUnlockedLevel = this.highestUnlocked;
     }
 
     this.save();
-    return { passed, passRank, wonPrize, nextUnlocked: this.highestUnlocked, newlyUnlockedLevel };
+    return {
+      passed: unlock.passed,
+      reason: unlock.reason,
+      marginSec: unlock.marginSec,
+      maxMarginSec: unlock.maxMarginSec,
+      passRank: 1,
+      wonPrize,
+      nextUnlocked: this.highestUnlocked,
+      newlyUnlockedLevel,
+    };
   }
 
   setUnlockAll(enabled) {

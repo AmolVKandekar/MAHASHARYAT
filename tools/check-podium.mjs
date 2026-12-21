@@ -1,6 +1,6 @@
 // Silent regression suite. No speakers, audio assets, network or browser storage.
 import assert from 'node:assert/strict';
-import { CareerProgress } from '../src/game/LevelSystem.js';
+import { CareerProgress, SECOND_PLACE_MAX_MARGIN_SEC, evaluateLevelUnlock } from '../src/game/LevelSystem.js';
 import { prizeCollection, podiumFor, PRIZES } from '../src/game/Prizes.js';
 import { SharyatAudio } from '../src/audio/SharyatAudio.js';
 import { REAL_DIALOGUES } from '../src/audio/RealDialogues.js';
@@ -33,6 +33,67 @@ for(let i=1;i<=100;i++) {
   }
 }
 assert.equal(Object.values(prizeCollection(new CareerProgress().records)).reduce((a,b)=>a+b),300);
+
+// Strict sequential level-unlock & 5.0s 2nd-place margin checks
+assert.equal(SECOND_PLACE_MAX_MARGIN_SEC, 5.0);
+const prog = new CareerProgress();
+prog.resetCareer();
+assert.equal(prog.highestUnlocked, 1);
+assert.equal(prog.isUnlocked(1), true);
+for (let lv = 2; lv <= 100; lv++) assert.equal(prog.isUnlocked(lv), false, `Lv ${lv} should start locked`);
+
+// 3rd / 4th place never unlock
+assert.equal(prog.recordResult(1, 3, 28, 'bailgada', 2.0).passed, false);
+assert.equal(prog.recordResult(1, 4, 32, 'bailgada', 4.0).passed, false);
+assert.equal(prog.highestUnlocked, 1);
+
+// 2nd place with gap > 5.0s or missing/invalid margin stays locked
+assert.equal(prog.recordResult(1, 2, 30.1, 'bailgada', 5.01).passed, false);
+assert.equal(prog.recordResult(1, 2, 35.0, 'bailgada', 8.4).passed, false);
+assert.equal(prog.recordResult(1, 2, 29.0, 'bailgada', null).passed, false);
+assert.equal(prog.recordResult(1, 2, 29.0, 'bailgada', Number.NaN).passed, false);
+assert.equal(prog.recordResult(1, 2, 29.0, 'bailgada', Number.POSITIVE_INFINITY).passed, false);
+assert.equal(prog.isUnlocked(2), false);
+
+// 2nd place exactly at 5.0s unlocks Lv 2!
+const closeLv1 = prog.recordResult(1, 2, 30.0, 'bailgada', 5.0);
+assert.equal(closeLv1.passed, true);
+assert.equal(closeLv1.reason, 'close_second');
+assert.equal(closeLv1.newlyUnlockedLevel, 2);
+assert.equal(prog.highestUnlocked, 2);
+assert.equal(prog.isUnlocked(2), true);
+assert.equal(prog.isUnlocked(3), false);
+
+// Sandbox win at Lv 25 must NOT skip locked levels 3..24
+prog.setUnlockAll(true);
+assert.equal(prog.isUnlocked(25), true);
+assert.equal(prog.recordResult(25, 1, 24.0, 'ghodabail', 0).newlyUnlockedLevel, null);
+assert.equal(prog.highestUnlocked, 2);
+prog.setUnlockAll(false);
+assert.equal(prog.isUnlocked(25), false);
+
+// Win on Lv 2 unlocks Lv 3 cleanly and persists across reload
+const winLv2 = prog.recordResult(2, 1, 25.0, 'ghodabail', 0);
+assert.equal(winLv2.passed, true);
+assert.equal(winLv2.reason, 'win');
+assert.equal(winLv2.newlyUnlockedLevel, 3);
+assert.equal(new CareerProgress().highestUnlocked, 3);
+
+// Direct boundary helper checks + Lv 100 cap
+assert.equal(evaluateLevelUnlock(1, 0).passed, true);
+assert.equal(evaluateLevelUnlock(2, 0.01).passed, true);
+assert.equal(evaluateLevelUnlock(2, 5.0).passed, true);
+assert.equal(evaluateLevelUnlock(2, 5.001).passed, false);
+assert.equal(evaluateLevelUnlock(2, -1).passed, false);
+assert.equal(evaluateLevelUnlock(3, 0.1).passed, false);
+prog.highestUnlocked = 100;
+assert.equal(prog.recordResult(100, 2, 34.0, 'bailgada', 6.2).passed, false);
+assert.equal(prog.recordResult(100, 2, 32.0, 'bailgada', 4.1).passed, true);
+assert.equal(prog.recordResult(100, 1, 27.0, 'bailgada', 0).newlyUnlockedLevel, null);
+assert.equal(prog.highestUnlocked, 100);
+prog.resetCareer();
+assert.equal(prog.highestUnlocked, 1);
+assert.equal(prog.isUnlocked(2), false);
 
 const settings = new SettingsManager(true);
 assert.equal(settings.get('pixelRatioScale'),'auto');
