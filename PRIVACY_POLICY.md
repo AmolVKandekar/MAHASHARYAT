@@ -1,6 +1,6 @@
 # Privacy Policy — MAHASHARYAT
 
-**Effective Date:** December 16, 2026  
+**Effective Date:** December 30, 2026<br>
 **Application ID:** `com.mahasharyat.app`  
 **Company:** DecoderSolution (Owned by Amol V Kandekar)  
 **Owner & Developer:** Amol V Kandekar (`https://github.com/AmolVKandekar/MAHASHARYAT`)
@@ -22,17 +22,18 @@ MAHASHARYAT **does not** collect, transmit, store on external servers, or sell a
 - **On-device Text-to-Speech (`TTS_SERVICE` query):** Used only to optionally speak local Marathi/Hindi commentary through your phone's built-in offline TTS engine when recorded voices alone are disabled.
 
 ## 4. Local On-Device Storage
-Your in-game progress—such as unlocked levels, rider profile name/district, equipped bulls/horses/carts, podium trophy collection, graphics/sound preferences, and custom touch button layout—is stored **exclusively on your own device** (using local browser/WebView storage). You can reset this data anytime inside the game (**Profile → Reset Stats** or **Settings → Reset**), or remove it completely by clearing app storage or uninstalling the app.
+The game saves your player name, team name, district, game progress, prizes, equipment, settings and control layout in local browser or WebView storage. DecoderSolution does not operate a server for these saves. Your device and operating system may offer their own backups and restore features.
+
+**Profile → Reset Stats** clears career records and farm progress. **Settings → Reset** resets preferences. To remove all local game data, clear the application's storage or the corresponding website data. Check your device's backup settings separately.
 
 ## 5. Third-Party Services & Advertisements
 MAHASHARYAT contains **no advertisements**, **no third-party analytics SDKs**, **no crash-reporting trackers**, and **no external web links** inside gameplay.
 
 ## 6. Children's Privacy
-Because MAHASHARYAT operates entirely offline and collects no personal data of any kind, it is safe for players of all ages.
+The game does not request a child's age, contact details or an online account. Players may use a nickname in their offline profile.
 
 ## 7. Changes to This Policy
 If future updates introduce optional online features (such as online multiplayer or leaderboards), this Privacy Policy will be updated before those features are released.
 
 ## 8. Contact
-For privacy questions or support, please open an issue at:  
-https://github.com/AmolVKandekar/MAHASHARYAT/issues
+For questions, use the [support page](https://github.com/AmolVKandekar/MAHASHARYAT/issues). Issues on this repository are public. Please keep personal information out of reports.

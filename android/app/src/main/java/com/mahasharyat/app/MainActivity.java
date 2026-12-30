@@ -27,7 +27,9 @@ public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitL
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         androidx.core.splashscreen.SplashScreen.installSplashScreen(this);
+        registerPlugin(CommentaryPlugin.class);
         super.onCreate(savedInstanceState);
+        configureGameWebView();
         EdgeToEdge.enable(this);
 
         // Ensure fullscreen rendering around display cutouts on Android 9-14 (API 35+ uses ALWAYS via EdgeToEdge)
@@ -169,6 +171,7 @@ public class MainActivity extends BridgeActivity implements TextToSpeech.OnInitL
         WebView webView = getBridge().getWebView();
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setBackgroundColor(android.graphics.Color.BLACK);
 
         WebSettings settings = webView.getSettings();
         settings.setDomStorageEnabled(true);

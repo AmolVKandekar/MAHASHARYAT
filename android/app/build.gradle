@@ -7,10 +7,11 @@ def junitVersion = rootProject.ext.junitVersion
 def androidxJunitVersion = rootProject.ext.androidxJunitVersion
 def androidxEspressoCoreVersion = rootProject.ext.androidxEspressoCoreVersion
 
-def keystorePropertiesFile = rootProject.file("key.properties")
+// The release script can point to a per-user credential file outside Git.
+def keystorePropertiesFile = rootProject.file(System.getenv('MAHASHARYAT_SIGNING_PROPERTIES') ?: 'key.properties')
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { stream -> keystoreProperties.load(stream) }
 }
 
 android {
@@ -20,8 +21,8 @@ android {
         applicationId "com.mahasharyat.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1.0"
+        versionCode 4
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -38,6 +39,10 @@ android {
                 keyPassword keystoreProperties['keyPassword']
             }
         }
+    }
+    androidResources {
+        // MediaPlayer reads directly from an uncompressed APK asset descriptor.
+        noCompress += ['wav', 'mp4']
     }
     buildTypes {
         release {

@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+import { batchRival, batchAnimal } from './entities/RivalBatch.js';
+import { mobileShadows } from './entities/TeamShadows.js';
 import { RenderResolution } from './game/RenderResolution.js';
+import { jumpCue } from './game/JumpCue.js';
+import { getGridLanes } from './game/Grid.js';
 import { FinishReplay } from './game/FinishReplay.js';
 import { showPodiumPrizes, showAward, openCollection } from './ui/Podium.js';
 import { PRIZES, podiumFor } from './game/Prizes.js';
@@ -77,6 +81,13 @@ let farmCoinRewardsGiven = 0;
 const career = new CareerProgress();
 const profile = new PlayerProfile();
 const inventory = new InventoryManager();
+// Old development builds persisted the preview switches. Retain earned
+// progress while enforcing the normal unlock rules in packaged builds.
+if (import.meta.env.PROD) {
+  career.unlockAllSandbox = false;
+  inventory.unlockAllGear = false;
+  inventory.validateLoadout(career.highestUnlocked);
+}
 
 const state = {
   level: 1,
@@ -175,7 +186,8 @@ function haptic(pattern) {
 // ---------------------------------------------------------------------------
 
 const container = document.getElementById('canvas-container');
-const renderer = new THREE.WebGLRenderer({ antialias: !isTouchMode || window.devicePixelRatio < 2.5, powerPreference: 'high-performance' });
+const useMSAA = settings.get('graphicsPreset') === 'high' && window.devicePixelRatio < 2.5;
+const renderer = new THREE.WebGLRenderer({ antialias: useMSAA, powerPreference: 'high-performance' });
 const resolution = new RenderResolution();
 function syncResolution() {
   resolution.configure(renderer, window.innerWidth, window.innerHeight, window.devicePixelRatio, settings.get('pixelRatioScale'));
@@ -208,6 +220,9 @@ renderer.domElement.addEventListener('webglcontextrestored', () => {
 });
 
 const scene = new THREE.Scene();
+// The scene itself stays at the origin. Avoid forcing world matrix updates
+// down every static and inactive detail branch on each render.
+scene.matrixAutoUpdate = false;
 
 const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.25, 2200);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -336,9 +351,7 @@ const ui = {
   hudPosition: document.getElementById('hud-position'),
   hudTimer: document.getElementById('hud-timer'),
   markerPlayer: document.getElementById('marker-player'),
-  markerAi1: document.getElementById('marker-ai1'),
-  markerAi2: document.getElementById('marker-ai2'),
-  markerAi3: document.getElementById('marker-ai3'),
+  rivalMarkers: [...document.querySelectorAll('.rail-dot[id^="marker-ai"]')],
 
   countdownBanner: document.getElementById('countdown-banner'),
   countdownText: document.getElementById('countdown-text'),
@@ -547,7 +560,23 @@ function applyVisualTheme() {
   }
   // Apply subtle theme lighting/fog multipliers onto the live scene without rebuilding!
   if (state.activePlayground?.lights) {
-    const lights = state.activePlayground.lights;
+    const { lights, fog, skyMat } = state.activePlayground;
+    if (fog && skyMat) {
+      // Derive every theme from the original sky, even after repeated cycles.
+      const sky = skyMat.uniforms;
+      const base = skyMat.userData.base ??= {
+        density:fog.density, haze:fog.color.clone(), top:sky.uTop.value.clone(),
+      };
+      fog.density = base.density * theme.fogMult;
+      fog.color.copy(base.haze);
+      sky.uTop.value.copy(base.top);
+      if (theme.skyTint !== null && !sky.uIsNight.value) {
+        const tint = new THREE.Color(theme.skyTint);
+        fog.color.lerp(tint,.25);
+        sky.uTop.value.lerp(tint,.13);
+      }
+      sky.uHorizon.value.copy(fog.color);
+    }
     if (lights.sun) {
       if (lights.sun.userData.baseIntensity === undefined) {
         lights.sun.userData.baseIntensity = lights.sun.intensity;
@@ -571,6 +600,7 @@ function applyVisualTheme() {
 let pendingWorldRebuild = false;
 function applyLiveSettings(needsWorldRebuild = false) {
   syncResolution();
+  document.body.classList.toggle('smooth-graphics', settings.get('graphicsPreset') !== 'high');
   applyVisualTheme();
 
   const sq = settings.get('shadowQuality');
@@ -685,6 +715,10 @@ function syncAllUI() {
   const loadout = inventory.getLoadoutBonuses(state.raceMode);
 
   // Top-Left Profile Card
+  const { bond, feedLevel, waterLevel } = profile.farm;
+  const lowest = feedLevel <= waterLevel ? 'Feed' : 'Water';
+  document.getElementById('farm-summary').textContent =
+    `Bond ${bond}% · ${lowest} ${Math.round(Math.min(feedLevel, waterLevel) * 100)}%`;
   ui.lobbyAvatar.textContent = profile.avatar;
   ui.lobbyPlayerName.textContent = profile.playerName;
   ui.lobbyTierPill.textContent = `TIER ${String(lvCfg.tier.tier).padStart(2, '0')}`;
@@ -751,7 +785,7 @@ function syncAllUI() {
   showPodiumPrizes(lvCfg.level);
   ui.cardLvBadge.textContent = `LV ${String(lvCfg.level).padStart(2, '0')} / 100`;
   ui.cardSeasonChip.textContent = `${season.icon} ${season.label.toUpperCase()}`;
-  ui.cardGridBadge.textContent = `${lvCfg.rivalCount + 1} CARTS`;
+  ui.cardGridBadge.textContent = lvCfg.rivalCount === 4 ? '5 JODI' : `${lvCfg.rivalCount + 1} CARTS`;
   ui.cardMapName.textContent = `${String(pg.index).padStart(2, '0')} • ${pg.name}`;
   ui.cardMapSub.textContent = `${pg.marathi} • ${season.marathi} • ${modeSpec.marathi}`;
   ui.cardDiffLabel.textContent = preset.label;
@@ -777,9 +811,11 @@ function syncAllUI() {
 
   // Audio Sync
   ui.lobbyBtnBand.classList.toggle('active', audio.bandEnabled);
-  ui.lobbyBtnBand.querySelector('span').textContent = `Band: ${audio.bandEnabled ? 'ON' : 'OFF'}`;
+  ui.lobbyBtnBand.querySelector('span').textContent = audio.bandEnabled ? 'Band' : 'Off';
+  ui.lobbyBtnBand.setAttribute('aria-pressed', String(audio.bandEnabled));
+  ui.lobbyBtnVoices.setAttribute('aria-pressed', String(audio.voicesEnabled));
   ui.lobbyBtnVoices.classList.toggle('active', audio.voicesEnabled);
-  ui.lobbyBtnVoices.querySelector('span').textContent = `Voices: ${audio.voicesEnabled ? 'ON' : 'OFF'}`;
+  ui.lobbyBtnVoices.querySelector('span').textContent = audio.voicesEnabled ? 'Voices' : 'Off';
   ui.lobbyBtnMute.textContent = audio.muted ? '🔇' : '🔊';
   ui.btnAudio.textContent = audio.muted ? '🔇' : '🔊';
   ui.btnBandHud.classList.toggle('active-icon', audio.bandEnabled);
@@ -853,7 +889,7 @@ function renderProfileModal() {
 
 function renderInventoryModal() {
   ui.invCoinsPill.textContent = `🪙 ${inventory.coins}`;
-  ui.chkUnlockGear.checked = inventory.unlockAllGear;
+  if (import.meta.env.DEV) ui.chkUnlockGear.checked = inventory.unlockAllGear;
 
   // Left Category Tabs
   ui.invCatTabs.innerHTML = '';
@@ -1026,7 +1062,7 @@ function buildPlaygroundUI() {
 }
 
 function buildLevelsModal() {
-  ui.chkUnlockAll.checked = career.unlockAllSandbox;
+  if (import.meta.env.DEV) ui.chkUnlockAll.checked = career.unlockAllSandbox;
 
   ui.tierTabs.innerHTML = '';
   DIFFICULTY_TIERS.forEach((t, idx) => {
@@ -1056,7 +1092,7 @@ function buildLevelsModal() {
     tile.disabled = !unlocked;
     tile.innerHTML = `
       <div class="lv-tile-top">
-        <span>LV ${String(lv).padStart(2, '0')} ${cfg.season.icon}</span>
+        <span>LV ${String(lv).padStart(2, '0')} ${cfg.season.icon} ${cfg.rivalCount === 4 ? '<b class="five-jodi">5 JODI</b>' : ''}</span>
         <span>${!unlocked ? '🔒' : rec ? `🏅 #${rec.bestRank}` : `${cfg.rivalCount + 1} Carts`}</span>
       </div>
       <div class="lv-tile-ground">${String(cfg.playground.index).padStart(2, '0')} • ${cfg.playground.name}</div>
@@ -1077,13 +1113,6 @@ function buildLevelsModal() {
 // ---------------------------------------------------------------------------
 // Racer Spawning (Applies Live Equipped Inventory Bull/Horse/Cart/Gear!)
 // ---------------------------------------------------------------------------
-
-function getGridLanes(rivalCount) {
-  if (rivalCount >= 3) {
-    return [-1.75, +1.75, -5.25, +5.25];
-  }
-  return [0.0, -4.6, +4.6];
-}
 
 function rebuildRacers() {
   for (const r of state.racers) r.dispose();
@@ -1109,14 +1138,30 @@ function rebuildRacers() {
       teamIndex: i,
       loadout: isPlayer ? playerLoadout : null,
       customTeamName: isPlayer ? profile.teamName : null,
+      lightRivals: settings.get('graphicsPreset') !== 'high',
     });
+    const config = state.activePlayground.config;
+    if (!state.activePlayground.lights.sun.castShadow) {
+      if (isPlayer) {
+        batchAnimal(racer.leftAnimal);
+        batchAnimal(racer.rightAnimal);
+      } else batchRival(racer.root);
+    }
+    if (!state.activePlayground.lights.sun.castShadow && !config.atmosphere.isNight &&
+        settings.get('graphicsPreset') !== 'low') {
+      racer.mobileShadows = mobileShadows(racer,config);
+    }
     racer.reset(track, lanes[i]);
     racersGroup.add(racer.root);
     state.racers.push(racer);
     if (isPlayer) state.player = racer;
   }
 
-  ui.markerAi3.classList.toggle('hidden', totalCarts < 4);
+  for (const marker of ui.rivalMarkers) {
+    const racer = state.racers[Number(marker.dataset.team)];
+    marker.classList.toggle('hidden', !racer);
+    if (racer) marker.title = racer.team.name;
+  }
 }
 
 function snapshotRacers() {
@@ -1201,6 +1246,7 @@ function rebuildPlaygroundWorld() {
     numLanes: lvCfg.rivalCount + 1,
     level: lvCfg.level,
     isMobile: isTouchMode,
+    fastGround: settings.get('graphicsPreset') !== 'high',
     shadowQuality: settings.get('shadowQuality'),
     natureDensity: settings.get('natureDensity'),
     trackLengthScale: settings.get('trackLengthScale'),
@@ -1305,11 +1351,12 @@ let savedPlaygroundEnv = null;
 
 function leaveFarmMode() {
   if (!activeFarm) return;
+  profile.save();
   activeFarm.dispose();
   activeFarm = null;
   ui.farmOverlay.classList.add('hidden');
   document.body.classList.remove('phase-farm');
-  farmTouchInput.up = farmTouchInput.down = farmTouchInput.left = farmTouchInput.right = false;
+  resetFarmInput();
   if (state.activePlayground?.group) state.activePlayground.group.visible = true;
   if (racersGroup) racersGroup.visible = true;
   if (savedPlaygroundEnv) {
@@ -1367,7 +1414,7 @@ function enterFarmMode() {
 
   camera.fov = 52;
   camera.updateProjectionMatrix();
-  camera.position.set(1.5, 5.2, 16.5);
+  camera.position.set(1.12, 3.38, 12.25);
   controls.target.set(0, 1.5, 2.0);
   controls.update();
 
@@ -1382,26 +1429,33 @@ function updateFarmHUD() {
   ui.farmWaterPct.textContent = `${Math.round(activeFarm.stats.waterLevel * 100)}%`;
   const near = activeFarm.getNearbyAction();
   const kUse = isTouchMode ? 'TAP' : 'E';
-  ui.farmPrompt.textContent = near
+  const prompt = near
     ? `[${kUse}] ${near.label}`
-    : (isTouchMode ? 'Walk near animals, manger, water or Pickup!' : 'WASD / Arrows to Walk • E to Interact • Drag to Orbit');
+    : (isTouchMode ? 'Walk near animals, manger, water or pickup' : 'Walk up to an animal • E to interact • Drag to orbit');
+  if (ui.farmPrompt.textContent !== prompt) ui.farmPrompt.textContent = prompt;
+  ui.farmPrompt.disabled = !near;
 }
 
 function triggerFarmAction(forcedId = null) {
   if (!activeFarm || state.gamePhase !== 'farm') return;
   audio.unlock();
   const res = activeFarm.performAction(forcedId);
-  if (!res) return;
+  if (!res) {
+    if (forcedId === 'play') showActionPopup('Walk closer to an animal to play');
+    return;
+  }
   haptic(16);
-  showActionPopup(res.msg);
   if (res.id === 'race') {
     startRace(false);
     return;
   }
-  if (farmCoinRewardsGiven < 5) {
+  profile.save();
+  const reward = farmCoinRewardsGiven < 5;
+  if (reward) {
     farmCoinRewardsGiven += 1;
     inventory.addCoins(15);
   }
+  showActionPopup(res.msg + (reward ? '  +15 🪙' : ''));
   if (res.id === 'feed') {
     audio.triggerEntryLine('farmFeed', 'शाब्बास माझ्या राजांनो! पोटभर हरभरा आणि हिरवा चारा खा!', '👨‍🌾 शेतकरी (Farm)', null);
   } else if (res.id === 'water') {
@@ -1444,6 +1498,7 @@ function enterLobbyMode() {
   leaveFarmMode();
   returnToFinishModal = false;
   audio.resetCommentary();
+  if (state.isPaused && !document.hidden) audio.resume();
   leaveGallery();
   if (pendingWorldRebuild) rebuildPlaygroundWorld();
   state.gamePhase = 'lobby';
@@ -1588,6 +1643,7 @@ function startRace(skipEntry = false) {
   ui.finishModal.classList.add('hidden');
   ui.celebrationOverlay.classList.add('hidden');
   ui.pauseModal.classList.add('hidden');
+  ui.actionPopup.classList.add('hidden');
 
   controls.minDistance = 6;
   controls.maxDistance = 240;
@@ -1695,6 +1751,7 @@ function cycleSeason() {
 
 function setCameraMode(mode) {
   state.cameraMode = mode;
+  chaseLocked = false;
   ui.camLabel.textContent = CAMERA_LABELS[mode];
   controls.enabled = mode === 'orbit';
   if (mode === 'orbit' && state.player) {
@@ -1778,6 +1835,9 @@ const camLookAt = new THREE.Vector3();
 const camFwd = new THREE.Vector3();
 const camRight = new THREE.Vector3();
 const camOrbitGoal = new THREE.Vector3();
+const chasePrev = new THREE.Vector3();
+const chaseAim = new THREE.Vector3();
+let chaseLocked = false;
 
 function updateCamera(dt, elapsed) {
   if (!state.player) return;
@@ -1845,15 +1905,35 @@ function updateCamera(dt, elapsed) {
   const shakeY = Math.cos(elapsed * 42) * rumbleAmt * 0.8;
 
   if (state.cameraMode === 'chase') {
-    const backDist = 8.35 + speedNorm * 0.58 + (state.player.nitroActive ? 0.65 : 0);
-    const height = 3.45 + speedNorm * 0.22;
+    // Carry the camera with the team before damping. Pure world-space
+    // smoothing adds metres of lag at speed, especially at low frame rates.
+    const track = state.activePlayground.track;
+    const lookAhead = 7 + speedNorm*6;
+    const ahead = track.getWorldTransform(track.startDist + state.player.distance + lookAhead, state.player.lateral);
+    camFwd.lerp(ahead.tangentXZ, .48).normalize();
+    const backDist = 7.95 + speedNorm*.72 + (state.player.nitroActive ? .36 : 0);
+    const height = 3.32 + speedNorm*.34;
+    if (chaseLocked) {
+      camera.position.x += (p.x-chasePrev.x)*.78;
+      camera.position.z += (p.z-chasePrev.z)*.78;
+      chaseAim.x += p.x-chasePrev.x;
+      chaseAim.z += p.z-chasePrev.z;
+    }
+    chasePrev.copy(p);
     camTargetPos.copy(p).addScaledVector(camFwd, -backDist);
     camTargetPos.x += shakeX;
-    camTargetPos.y += height + shakeY;
-    camLookAt.copy(p).addScaledVector(camFwd, 9.5);
-    camLookAt.y += 1.4;
-    camera.position.lerp(camTargetPos, 1 - Math.exp(-8.5 * dt));
-    camera.lookAt(camLookAt);
+    camTargetPos.y += height + shakeY - state.player.jumpY*.60;
+    camLookAt.copy(ahead.position);
+    camLookAt.y += 1.33 + state.player.jumpY*.29;
+    // Beyond an open finish, keep looking ahead even if the sample clamps.
+    if (camLookAt.distanceToSquared(p)<25) {
+      camLookAt.copy(p).addScaledVector(camFwd,lookAhead);
+      camLookAt.y += 1.33;
+    }
+    camera.position.lerp(camTargetPos, 1-Math.exp(-9*dt));
+    chaseAim.lerp(camLookAt, chaseLocked ? 1-Math.exp(-11*dt) : 1);
+    chaseLocked = true;
+    camera.lookAt(chaseAim);
   } else if (state.cameraMode === 'broadcast') {
     camTargetPos.copy(p).addScaledVector(camFwd, 4.5).addScaledVector(camRight, 11.5);
     camTargetPos.y += 4.2;
@@ -2042,6 +2122,7 @@ function finishCelebrationAndShowPodium() {
     '2ND PLACE — PHOTO FINISH!',
     '3RD PLACE — GALLANT RUN!',
     '4TH PLACE — UPGRADE IN INVENTORY!',
+    '5TH PLACE — TRY ANOTHER RUN!',
   ];
 
   showAward(data);
@@ -2173,6 +2254,12 @@ function updateHUD() {
     ui.touchNitro.classList.remove('firing');
   }
 
+  const cue = state.gamePhase === 'racing' && settings.get('jumpCue')
+    ? jumpCue(state.player, state.activePlayground.obstacles) : '';
+  if (ui.touchJump.dataset.cue !== cue) {
+    ui.touchJump.dataset.cue = cue;
+    ui.btnHudJump.dataset.cue = cue;
+  }
   ui.btnHudJump.classList.toggle('airborne', state.player.isAirborne);
   ui.hudJumpStatus.textContent = state.player.isAirborne
     ? 'AIRBORNE! 🦘'
@@ -2204,9 +2291,10 @@ function updateHUD() {
 
     const pct = (r) => `${THREE.MathUtils.clamp((r.distance / track.raceLength) * 100, 0, 100).toFixed(1)}%`;
     ui.markerPlayer.style.left = pct(state.racers[0]);
-    if (state.racers[1]) ui.markerAi1.style.left = pct(state.racers[1]);
-    if (state.racers[2]) ui.markerAi2.style.left = pct(state.racers[2]);
-    if (state.racers[3]) ui.markerAi3.style.left = pct(state.racers[3]);
+    for (const marker of ui.rivalMarkers) {
+      const racer = state.racers[Number(marker.dataset.team)];
+      if (racer) marker.style.left = pct(racer);
+    }
   }
 }
 
@@ -2313,6 +2401,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
 
   if (state.gamePhase === 'entry') {
+    if (e.repeat) return;
     if (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || matchesBinding(b, 'boost', e.code) || matchesBinding(b, 'start', e.code)) {
       e.preventDefault();
       finishEntryAndStartCountdown();
@@ -2326,9 +2415,11 @@ window.addEventListener('keydown', (e) => {
       enterLobbyMode();
       return;
     }
-    if (!e.repeat && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+    const moving = ['throttle','steerLeft','steerRight','brake'].some(action => matchesBinding(b, action, e.code));
+    if (!moving && (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter')) {
+      if (e.target instanceof HTMLButtonElement && e.code !== 'KeyE') return;
       e.preventDefault();
-      triggerFarmAction();
+      if (!e.repeat) triggerFarmAction();
       return;
     }
     if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -2338,7 +2429,7 @@ window.addEventListener('keydown', (e) => {
   if (['replay', 'celebrating'].includes(state.gamePhase) &&
       (e.code === 'Space' || e.code === 'Enter' || e.code === 'Escape' || matchesBinding(b, 'boost', e.code) || matchesBinding(b, 'start', e.code))) {
     e.preventDefault();
-    finishCelebrationAndShowPodium();
+    if (!e.repeat) finishCelebrationAndShowPodium();
     return;
   }
 
@@ -2378,7 +2469,7 @@ window.addEventListener('keydown', (e) => {
     const next = audio.cycleVoiceStyle();
     syncAllUI();
     showActionPopup(`${next.icon} VOICE STYLE: ${next.label}`);
-    audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
+    if (!audio.raceLines) audio.playRealDialogue('11_dj_aawaz', { priority: false });
     if (!ui.soundboardModal.classList.contains('hidden')) renderSoundboardModal();
   } else if (matchesBinding(b, 'hype', e.code)) {
     audio.triggerHypeCall();
@@ -2486,10 +2577,10 @@ function renderSettingsModal() {
     );
     addSegRow(
       'Graphics Quality Preset',
-      'Quickly balance visual richness & silky frame rate (ग्राफिक्स दर्जा)',
+      'Smooth 60 targets 60 FPS with adaptive resolution and soft contact shadows.',
       [
         { value: 'low', label: 'Low (Max FPS)' },
-        { value: 'medium', label: 'Medium' },
+        { value: 'medium', label: 'Smooth 60' },
         { value: 'high', label: 'High (Ultra Natural)' },
       ],
       settings.get('graphicsPreset'),
@@ -2501,7 +2592,7 @@ function renderSettingsModal() {
     );
     addSegRow(
       'Render resolution',
-      `Auto HD adapts to frame rate · Native uses the full screen · ${renderer.domElement.width} × ${renderer.domElement.height}`,
+      `Auto HD targets 60 FPS · Native uses the full screen · ${renderer.domElement.width} × ${renderer.domElement.height}`,
       [
         { value: 'auto', label: 'Auto HD' },
         { value: 0.75, label: '0.75×' },
@@ -2556,6 +2647,33 @@ function renderSettingsModal() {
       (v) => { settings.set('showFps', v); applyLiveSettings(false); }
     );
   } else if (tab === 'sound') {
+    const test = document.createElement('div');
+    test.className = 'set-row';
+    test.innerHTML = `<div class="set-info"><strong>Marathi commentary</strong>
+      <small role="status">Play a short recording to check the sound.</small></div>
+      <button id="test-commentary" class="btn-primary">Test commentary</button>`;
+    body.appendChild(test);
+    const button = test.querySelector('button');
+    const status = test.querySelector('small');
+    button.onclick = async () => {
+      if (audio.muted || !settings.get('masterVolume')) {
+        status.textContent = 'Unmute the game and turn up Master Volume.';
+      } else if (!audio.voicesEnabled || !settings.get('voiceVolume')) {
+        status.textContent = 'Enable Voices and turn up Live Marathi Dialogues Volume.';
+      } else {
+        const clip = REAL_DIALOGUES.find(d => d.id === '04_mahasangram' && audio._unused(d))
+          || REAL_DIALOGUES.find(d => !d.modeOnly && audio._unused(d));
+        if (!clip) { status.textContent = 'All lines played this race. Test again from the lobby.'; return; }
+        button.disabled = true;
+        status.textContent = 'Starting recording…';
+        try {
+          const played = await audio.playRealDialogue(clip);
+          status.textContent = played
+            ? `Playback started · ${audio.nativeClip ? 'Android' : 'Web Audio'} · Check media volume if silent.`
+            : 'Could not start playback. Tap to retry.';
+        } finally { button.disabled = false; }
+      }
+    };
     addSliderRow(
       'Master Volume',
       'Overall game volume (एकूण आवाज)',
@@ -2594,7 +2712,7 @@ function renderSettingsModal() {
       (v) => {
         audio.setVoiceStyle(v);
         syncAllUI();
-        audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
+        if (!audio.raceLines) audio.playRealDialogue('11_dj_aawaz', { priority: false });
       }
     );
     addToggleRow(
@@ -2859,6 +2977,12 @@ function renderSettingsModal() {
       (v) => settings.set('finishReplay', v)
     );
     addToggleRow(
+      'Jump timing guide',
+      'Amber means a hazard is ahead in your lane. Green means jump now.',
+      settings.get('jumpCue'),
+      (v) => settings.set('jumpCue', v)
+    );
+    addToggleRow(
       'Dynamic Camera Shake',
       'Subtle galloping earth rumble during high-speed Nitro sprints',
       settings.get('cameraShake'),
@@ -2885,7 +3009,7 @@ function renderSettingsModal() {
       <div class="brand-hero-meta">
         <strong>MAHASHARYAT — 3D Bailgada &amp; Ghoda-Bail Sharyat</strong>
         <span class="owner-line">DecoderSolution · Owned by Amol V Kandekar</span>
-        <small>Owner &amp; Developer: <strong>Amol V Kandekar</strong><br>Version 1.1.0 · App ID: <code>com.mahasharyat.app</code> · 100% Offline Edition</small>
+        <small>Owner &amp; Developer: <strong>Amol V Kandekar</strong><br>Version 1.3.0 · App ID: <code>com.mahasharyat.app</code> · 100% Offline Edition</small>
       </div>
     `;
     body.appendChild(hero);
@@ -3162,6 +3286,7 @@ ui.btnSkipEntry?.addEventListener('click', () => {
 });
 ui.btnFarmLobby?.addEventListener('click', () => enterLobbyMode());
 ui.btnFarmRace?.addEventListener('click', () => startRace(false));
+ui.farmPrompt.addEventListener('click', () => triggerFarmAction());
 ui.btnFarmFeed?.addEventListener('click', () => triggerFarmAction('feed'));
 ui.btnFarmWater?.addEventListener('click', () => triggerFarmAction('water'));
 ui.btnFarmPlay?.addEventListener('click', () => triggerFarmAction('play'));
@@ -3196,10 +3321,12 @@ ui.btnSaveProfile.addEventListener('click', () => {
   showActionPopup('✅ PROFILE SAVED!');
 });
 ui.btnResetStats.addEventListener('click', () => {
-  if (confirm('Reset career stats and records?')) {
+  if (confirm('Reset career stats, farm care and records?')) {
     profile.resetStats();
     career.resetCareer();
+    inventory.validateLoadout(career.highestUnlocked);
     if (!career.isUnlocked(state.level)) selectLevel(1, true);
+    else rebuildRacersPreservePos();
     renderProfileModal();
     syncAllUI();
   }
@@ -3221,7 +3348,7 @@ ui.btnCloseInventory.addEventListener('click', () => {
     returnToFinishModal = false;
   }
 });
-ui.chkUnlockGear.addEventListener('change', (e) => {
+if (import.meta.env.DEV) ui.chkUnlockGear.addEventListener('change', (e) => {
   inventory.setUnlockAllGear(e.target.checked);
   renderInventoryModal();
   syncAllUI();
@@ -3312,7 +3439,7 @@ document.querySelectorAll('.preset-btn').forEach((btn) => {
   btn.addEventListener('click', () => setDifficultyPreset(btn.dataset.preset));
 });
 
-ui.chkUnlockAll.addEventListener('change', (e) => {
+if (import.meta.env.DEV) ui.chkUnlockAll.addEventListener('change', (e) => {
   career.setUnlockAll(e.target.checked);
   if (!career.isUnlocked(state.level)) selectLevel(career.highestUnlocked, true);
   buildLevelsModal();
@@ -3513,7 +3640,13 @@ ui.touchNitro.addEventListener('pointerdown', (e) => {
   triggerPlayerNitro();
 });
 
+function resetFarmInput() {
+  farmTouchInput.up = farmTouchInput.down = farmTouchInput.left = farmTouchInput.right = false;
+  ui.farmTouchPad.querySelectorAll('.pressed').forEach(btn => btn.classList.remove('pressed'));
+}
+
 function resetTouchInputs() {
+  resetFarmInput();
   clearSteerPad();
   touchInput.brake = false;
   touchInput.haak = false;
@@ -3523,8 +3656,14 @@ function resetTouchInputs() {
 
 function setPaused(paused) {
   if (state.gamePhase !== 'racing' && state.gamePhase !== 'countdown') return;
-  if (paused) resetTouchInputs();
-  else if (document.activeElement && !isTypingInInput() && typeof document.activeElement.blur === 'function') {
+  if (paused) {
+    resolution.resetWindow();
+    resetTouchInputs();
+    audio.suspend();
+  } else {
+    audio.resume();
+  }
+  if (!paused && document.activeElement && !isTypingInInput() && typeof document.activeElement.blur === 'function') {
     document.activeElement.blur();
   }
   state.isPaused = paused;
@@ -3547,7 +3686,7 @@ ui.btnPauseStyle.addEventListener('click', () => {
   const next = audio.cycleVoiceStyle();
   syncAllUI();
   showActionPopup(`${next.icon} STYLE: ${next.label}`);
-  audio.playRealDialogue('11_dj_aawaz', { priority: true, allowRepeat: true });
+  if (!audio.raceLines) audio.playRealDialogue('11_dj_aawaz', { priority: false });
 });
 ui.btnPauseHype.addEventListener('click', () => {
   audio.triggerHypeCall();
@@ -3659,15 +3798,17 @@ let fpsFrames = 0;
 let fpsAccum = 0;
 let hudElapsed = 1;
 let lastPausedRender = -Infinity;
+let nextMeterUpdate = 0;
 
 function handleAppBackground() {
+  if (activeFarm) profile.save();
   clock.getDelta();
   fpsFrames = 0;
   fpsAccum = 0;
   keys.clear();
   resetTouchInputs();
-  audio.suspend();
   if (!state.isPaused && ['racing', 'countdown'].includes(state.gamePhase)) setPaused(true);
+  else audio.suspend();
 }
 
 function handleAppForeground() {
@@ -3689,8 +3830,8 @@ window.addEventListener('blur', () => {
   keys.clear();
   resetTouchInputs();
   if (!isTouchMode && settings.get('pauseOnBlur')) {
-    audio.suspend();
     if (!state.isPaused && ['racing', 'countdown'].includes(state.gamePhase)) setPaused(true);
+    else audio.suspend();
   }
 });
 
@@ -3712,8 +3853,10 @@ function animate() {
   const dt = Math.min(wallTime, 0.1);
   const elapsed = clock.elapsedTime;
 
-  if (!state.isPaused && !document.hidden && state.gamePhase === 'racing') resolution.sample(renderer, wallTime);
-  if (settings.get('showFps')) {
+  if (!state.isPaused && !document.hidden && ['racing','farm','explore','entry','replay'].includes(state.gamePhase)) {
+    resolution.sample(renderer, wallTime);
+  }
+  if (settings.get('showFps') && !state.isPaused && !document.hidden) {
     fpsFrames++;
     fpsAccum += wallTime;
     if (fpsAccum >= 0.45) {
@@ -3736,12 +3879,12 @@ function animate() {
     const moveFwd = (isAnyHeld(b, 'throttle', keys) || farmTouchInput.up ? 1 : 0) - (isAnyHeld(b, 'brake', keys) || farmTouchInput.down ? 1 : 0);
     const moveSide = (isAnyHeld(b, 'steerRight', keys) || farmTouchInput.right ? 1 : 0) - (isAnyHeld(b, 'steerLeft', keys) || farmTouchInput.left ? 1 : 0);
     // Walk relative to current camera horizontal facing direction!
-    const viewDir = new THREE.Vector3();
+    const viewDir = camFwd;
     camera.getWorldDirection(viewDir);
     viewDir.y = 0;
     if (viewDir.lengthSq() < 0.001) viewDir.set(0, 0, -1);
     viewDir.normalize();
-    const viewRight = new THREE.Vector3().crossVectors(viewDir, THREE.Object3D.DEFAULT_UP).normalize();
+    const viewRight = camRight.crossVectors(viewDir, THREE.Object3D.DEFAULT_UP).normalize();
     const mx = viewDir.x * moveFwd + viewRight.x * moveSide;
     const mz = viewDir.z * moveFwd + viewRight.z * moveSide;
     const prevX = activeFarm.farmer.position.x;
@@ -3782,6 +3925,7 @@ function animate() {
     const focus = state.player ? state.player.root.position : camera.position;
     if (state.gamePhase === 'entry') {
       const done = entryCutscene.update(dt, elapsed, track, camera);
+      state.player.mobileShadows?.update();
       state.activePlayground.update(elapsed, dt, Math.max(0.75, audio.beatPulse), focus, camera.position);
       particles.update(dt, focus);
       renderer.render(scene, camera);
@@ -3860,7 +4004,7 @@ function animate() {
       for (const racer of state.racers) {
         racer.update(step, track, config.surface, input, state.gamePhase, state.raceTime,
           state.racers, particles, state.levelConfig, obstacles,
-          racer.isPlayer ? handlePlayerRacerEvent : null);
+          racer.isPlayer ? handlePlayerRacerEvent : null, i === steps-1 || state.player.finished);
       }
       if (state.gamePhase === 'racing' && state.player.distance >= track.raceLength - 125 && settings.get('finishReplay')) {
         finishReplay.record(state.racers, state.raceTime);
@@ -3903,14 +4047,15 @@ function animate() {
   }
 
   // Real-time 5-band FFT Audio Spectrum Visualizer Bars inside Live Broadcast Chyron!
-  if (voiceEqSpans.length && !ui.voiceToast.classList.contains('hidden')) {
+  if (elapsed >= nextMeterUpdate && voiceEqSpans.length && !ui.voiceToast.classList.contains('hidden')) {
+    nextMeterUpdate = elapsed + 1/25;
     const spec = audio.getVoiceSpectrum();
-    const fallbackActive = !audio.isRealDialoguePlaying();
+    const fallbackActive = audio.nativeClip || !audio.isRealDialoguePlaying();
     for (let i = 0; i < voiceEqSpans.length; i++) {
       const level = fallbackActive
         ? 0.25 + 0.55 * Math.abs(Math.sin(elapsed * 11 + i * 1.3))
         : spec[i];
-      voiceEqSpans[i].style.height = `${Math.max(3, Math.round(3 + level * 11))}px`;
+      voiceEqSpans[i].style.transform = `scaleY(${(3 + level * 11) / 14})`;
     }
   }
 
@@ -3937,6 +4082,8 @@ async function init() {
         respectReducedMotion: true,
       });
 
+  introPromise.finally(() => document.body.classList.remove('booting'));
+
   try {
     await assets.loadAll((progress, key) => {
       ui.loadingBar.style.width = `${Math.round(progress * 100)}%`;
@@ -3947,7 +4094,8 @@ async function init() {
 
     const params = new URLSearchParams(window.location.search);
     const reqLv = parseInt(params.get('lv') || '1', 10);
-    if (Number.isFinite(reqLv) && reqLv >= 1 && reqLv <= 100) state.level = reqLv;
+    if (Number.isInteger(reqLv) && reqLv >= 1 && reqLv <= 100 &&
+        (import.meta.env.DEV || career.isUnlocked(reqLv))) state.level = reqLv;
 
     const reqSeason = params.get('season');
     if (reqSeason && (reqSeason === 'auto' || SEASONS[reqSeason])) state.seasonOverride = reqSeason;
@@ -3971,7 +4119,7 @@ async function init() {
     else if (reqView === 'farm') enterFarmMode();
     else if (reqView === 'entry') startRace(false);
     else if (reqView === 'race') startRace(true);
-    else if (reqView === 'celebrate') {
+    else if (import.meta.env.DEV && reqView === 'celebrate') {
       startRace(true);
       // Place all carts right past Finish Kaman for instant Grand Gulal Celebration preview!
       const tr = state.activePlayground.track;
@@ -3995,7 +4143,9 @@ async function init() {
       openSettingsModal();
     }
 
-    await introPromise;
+    // Warm up the materials behind the intro, including distant scenery
+    // that comes into view only after the launch.
+    await Promise.all([introPromise, renderer.compileAsync(scene,camera)]);
     ui.loadingOverlay.classList.add('fade-out');
     setTimeout(() => ui.loadingOverlay.classList.add('hidden'), 500);
 

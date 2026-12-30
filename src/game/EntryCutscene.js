@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { batchModel } from '../assets/SurfaceDetail.js';
+import { createFarmer } from '../entities/FarmerMotion.js';
 import { createPickupTruck } from '../entities/PickupTruck.js';
 import { animalRig, animateAnimal } from '../entities/TeamMotion.js';
 
@@ -9,12 +11,6 @@ const STYLE_TIMINGS = {
   procession: { arriveEnd: 3.8, rampEnd: 4.7, unloadEnd: 8.9, yokeEnd: 11.4 },
   champion:   { arriveEnd: 2.9, rampEnd: 3.7, unloadEnd: 7.4, yokeEnd: 9.6 },
 };
-
-function groundAt(obj, targetY = 0) {
-  obj.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(obj);
-  if (Number.isFinite(box.min.y)) obj.position.y += targetY - box.min.y;
-}
 
 /**
  * Directs the authentic Grand Entry behind the track at EVERY Maharashtra Sharyat ground:
@@ -130,26 +126,15 @@ export class EntryCutscene {
       this.rivalPickups.push(rp);
 
       // Rival team helper tending each parked pickup's rear ramp!
-      const helperSrc = assets.clone('chhakda_cart', true);
-      assets.tintMaterials(helperSrc, {
-        Jockey_Accent: '#' + spec.accent.toString(16).padStart(6, '0'),
-        Jockey_Vest: '#262b33',
-      });
-      const hPivot = helperSrc.getObjectByName('Jockey_Pivot');
-      const hWrap = new THREE.Group();
-      if (hPivot) {
-        hPivot.parent.remove(hPivot);
-        hPivot.position.set(0, 0, 0);
-        hPivot.rotation.set(0, 0, 0);
-        hWrap.add(hPivot);
-        groundAt(hWrap, rp.root.position.y);
-      }
+      const helper = createFarmer(assets, '#' + spec.accent.toString(16).padStart(6, '0'), '#262b33', false);
+      const hWrap = helper.root;
+      hWrap.position.y = rp.root.position.y;
       hWrap.position.x = rp.root.position.x + this.stageTf.tangentXZ.x * 4.4 - this.stageTf.right.x * spec.side * 1.45;
       hWrap.position.z = rp.root.position.z + this.stageTf.tangentXZ.z * 4.4 - this.stageTf.right.z * spec.side * 1.45;
       hWrap.rotation.y = this.stageTf.yaw + Math.PI * 0.2 * -spec.side;
       group.add(hWrap);
-      this.helpers.push({ wrap: hWrap, baseY: hWrap.position.y, phase: spec.side > 0 ? 1.4 : 0.3 });
-      this.disposables.push(hWrap, helperSrc);
+      this.helpers.push(helper);
+      this.disposables.push(hWrap);
     }
 
     // Authentic Pre-Race Paddock Staging Props BEHIND the track (cones, water bucket, fodder bundle!)
@@ -223,6 +208,8 @@ export class EntryCutscene {
       Bull_HornTip: player.team.hornTip,
       Bull_Brass: player.team.brassColor,
     });
+    batchModel(leftClone, true);
+    batchModel(rightClone, true);
     this.leftRig = animalRig(leftClone, leftKey === 'marwari_horse');
     this.rightRig = animalRig(rightClone, false);
     this.leftAnimal = leftClone;
@@ -233,24 +220,11 @@ export class EntryCutscene {
     this.leftCarrier.add(leftClone);
     this.rightCarrier.add(rightClone);
 
-    // Clone our exact same Gadimalak / Rider model from the player's Chhakda cart!
-    const cartTemplate = assets.clone('chhakda_cart', true);
-    assets.tintMaterials(cartTemplate, {
-      Jockey_Accent: player.team.teamPrimary,
-      Jockey_Vest: player.team.vestColor,
-    });
-    const jPivot = cartTemplate.getObjectByName('Jockey_Pivot');
-    const riderWrap = new THREE.Group();
-    if (jPivot) {
-      jPivot.parent.remove(jPivot);
-      jPivot.position.set(0, 0, 0);
-      jPivot.rotation.set(0, 0, 0);
-      riderWrap.add(jPivot);
-      groundAt(riderWrap, 0);
-    }
-    this.riderPivot = riderWrap;
+    this.walker = createFarmer(assets, player.team.teamPrimary, player.team.vestColor);
+    this.riderPivot = this.walker.root;
     group.add(this.riderPivot);
-    this.disposables.push(leftClone, rightClone, riderWrap, cartTemplate);
+    this.disposables.push(leftClone, rightClone, this.riderPivot);
+    this.lastWalkZ = null;
 
     // Animals ride inside pickup bed facing -Z (toward the rear tailgate) so when the pickup
     // parks behind the track facing away (-forward), the animals face STRAIGHT down the ramp toward Phata!
@@ -313,7 +287,7 @@ export class EntryCutscene {
 
     // Gentle idle cheer wave on parked rival helpers
     for (const h of this.helpers) {
-      h.wrap.position.y = h.baseY + Math.abs(Math.sin(elapsed * 4.5 + h.phase)) * 0.035;
+      h.update(dt, 0);
     }
 
     // Pickup stays BEHIND the track & Phata start line (NEVER enters the racing lanes past 0m!)
@@ -390,7 +364,7 @@ export class EntryCutscene {
           this.group.add(this.leftCarrier, this.rightCarrier);
         }
         const walkU = clamp((t - rampEnd) / (unloadEnd - rampEnd), 0, 1);
-        const walkSpeed = 2.8;
+        const walkSpeed = 6 * walkU * (1 - walkU) * (0.44 - stopZ - 1.25) / (unloadEnd - rampEnd);
         // Because pickup sits at stopZ (-13.5) facing -forward:
         //   cargo bed center = stopZ + 1.25 = -12.25
         //   ramp hinge edge  = stopZ + 3.30 = -10.20
@@ -413,7 +387,7 @@ export class EntryCutscene {
           }
           carrier.position.copy(basePos).addScaledVector(forward, localZ).addScaledVector(right, latOff);
           carrier.position.y = basePos.y + animalY;
-          carrier.rotation.set(pitchTilt, tf.yaw, 0);
+          carrier.rotation.set(pitchTilt, tf.yaw, 0, 'YXZ');
           return localZ;
         };
 
@@ -428,21 +402,15 @@ export class EntryCutscene {
         // Gadimalak walks RIGHT ALONGSIDE his bulls/horse all the way from the ramp to the waiting cart!
         const gZ = clamp(leftZ - 0.55, rampEndZ - 1.2, 0.0);
         this.riderPivot.position.copy(basePos).addScaledVector(forward, gZ).addScaledVector(right, 1.55);
-        this.riderPivot.position.y = basePos.y + Math.abs(Math.sin(elapsed * 7.8)) * 0.045;
+        this.riderPivot.position.y = basePos.y;
+        this.walker.update(dt, Math.abs(gZ - (this.lastWalkZ ?? gZ)), 0, true);
+        this.lastWalkZ = gZ;
         this.riderPivot.rotation.y = tf.yaw;
 
         // Visible lead rope (वेसण/दोरी) between Gadimalak's hand and the near bull/horse halter!
         if (this.leadRope) {
-          const pA = this.tmpPos.set(
-            this.riderPivot.position.x - right.x * 0.15,
-            this.riderPivot.position.y + 1.18,
-            this.riderPivot.position.z - right.z * 0.15
-          );
-          const pB = this.tmpLook.set(
-            this.leftCarrier.position.x + forward.x * 0.85,
-            this.leftCarrier.position.y + 1.12,
-            this.leftCarrier.position.z + forward.z * 0.85
-          );
+          const pA = this.walker.hand.getWorldPosition(this.tmpPos);
+          const pB = this.leftCarrier.localToWorld(this.tmpLook.copy(this.leftRig.bit));
           const dx = pB.x - pA.x, dy = pB.y - pA.y, dz = pB.z - pA.z;
           const dist = Math.hypot(dx, dy, dz);
           this.leadRope.visible = dist > 0.1;
@@ -471,10 +439,10 @@ export class EntryCutscene {
 
       // Shot 2: Dramatic tracking shot following Gadimalak & his pair coming down the ramp toward Phata!
       const u2 = clamp((t - arriveEnd) / (unloadEnd - arriveEnd), 0, 1);
-      const camZ = lerp(stopZ + 9.2, 4.8, u2);
+      const camZ = lerp(stopZ + 8.9, 5.1, smoothstep(u2,.16,1));
       this.tmpPos.copy(basePos)
         .addScaledVector(forward, camZ)
-        .addScaledVector(right, lerp(6.8, 5.4, u2));
+        .addScaledVector(right, lerp(5.4, 2.7, smoothstep(u2,.35,.9)));
       this.tmpPos.y = basePos.y + lerp(3.2, 2.55, u2);
       this.tmpLook.copy(basePos).addScaledVector(forward, lerp(stopZ + 3.2, -1.2, u2));
       this.tmpLook.y += 1.35;
@@ -534,6 +502,7 @@ export class EntryCutscene {
     for (const obj of this.disposables) {
       const mats = new Set();
       obj.traverse((ch) => {
+        if (ch.userData.batched) ch.geometry.dispose();
         if (ch.isMesh && ch.material) {
           if (Array.isArray(ch.material)) ch.material.forEach((m) => mats.add(m));
           else mats.add(ch.material);
@@ -550,7 +519,8 @@ export class EntryCutscene {
     this.helpers = [];
 
     if (this.group && this.group.parent) this.group.parent.remove(this.group);
-    this.group = null;
+    this.group = this.walker = this.riderPivot = this.leftCarrier = this.rightCarrier = null;
+    this.leftRig = this.rightRig = this.leftAnimal = this.rightAnimal = null;
     this.active = false;
   }
 }

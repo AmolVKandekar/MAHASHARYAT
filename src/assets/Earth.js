@@ -72,6 +72,17 @@ export function detailEarth(mat, { road=false, wet=false, night=false }={}) {
         ${road ? 'diffuseColor.rgb *= vec3(.89,.94,.97);' : ''}
         ${night && road ? 'diffuseColor.rgb *= 1.04 + .23*cos(vMapUv.y*1.78);' : ''}
       `)
+      .replace('#include <lights_phong_fragment>', `
+        #include <lights_phong_fragment>
+        ${wet ? 'material.specularStrength *= .15 + film * 1.45;' : ''}
+      `)
+      .replace('#include <envmap_fragment>', `
+        #include <envmap_fragment>
+        ${mat.isMeshPhongMaterial && wet ? `
+          float grazing = 1.0 - max(0.0, dot(normal, normalize(vViewPosition)));
+          outgoingLight += vec3(.32,.40,.49) * (.09 + film * .56) * grazing * grazing;
+        ` : ''}
+      `)
       .replace('#include <roughnessmap_fragment>', `
         #include <roughnessmap_fragment>
         roughnessFactor = ${wet ? 'mix(.69,.12,film)' : 'clamp(roughnessFactor + (grit.a-.5)*.18,.55,1.)'};

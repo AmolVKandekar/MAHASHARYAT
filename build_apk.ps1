@@ -1,7 +1,8 @@
 $ErrorActionPreference = 'Stop'
 
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$AndroidTools = if ($env:ANDROID_TOOLS_DIR) { $env:ANDROID_TOOLS_DIR } else { 'F:\AndroidTools' }
+$NearbyTools = Join-Path $ProjectRoot '..\..\AndroidTools'
+$AndroidTools = if ($env:ANDROID_TOOLS_DIR) { $env:ANDROID_TOOLS_DIR } elseif (Test-Path "$NearbyTools\sdk") { (Resolve-Path $NearbyTools).Path } else { 'F:\AndroidTools' }
 
 if (-not $env:JAVA_HOME -and (Test-Path "$AndroidTools\jdk\jdk-21.0.13.1+2")) {
   $env:JAVA_HOME = "$AndroidTools\jdk\jdk-21.0.13.1+2"

@@ -149,6 +149,10 @@ export class SharyatAudio {
     this.voiceFreqData = null;
     this.styleInputs = {};
 
+    // Capacitor registers the local player before the game loads. Browsers
+    // and Windows keep the Web Audio pipeline.
+    this.androidPlayer = globalThis.Capacitor?.Plugins?.Commentary;
+    this.nativeClip = false;
     this.decodedBuffers = new Map();    // id -> AudioBuffer
     this.decodingPromises = new Map();  // id -> Promise<AudioBuffer | null>
     this.activeClipSource = null;
@@ -186,6 +190,7 @@ export class SharyatAudio {
     this.speechRequest++;
     this.loadingSpeech = false;
     this.lastSpeechTime = -Infinity;
+    this.crowdShoutTimer = 4.4;
     this.stopActiveDialogue();
     this._stopSpeech();
     this._duckBackground(false);
@@ -373,10 +378,14 @@ export class SharyatAudio {
   }
 
   isRealDialoguePlaying() {
-    return Boolean(this.ctx && this.activeClipSource && this.ctx.currentTime < this.activeClipEndTime);
+    return Boolean(this.nativeClip || (this.ctx && this.activeClipSource && this.ctx.currentTime < this.activeClipEndTime));
   }
 
   stopActiveDialogue(fadeSec = 0.055) {
+    if (this.nativeClip) {
+      this.nativeClip = false;
+      this.androidPlayer.stop().catch(() => {});
+    }
     if (this.duckReleaseTimer) {
       clearTimeout(this.duckReleaseTimer);
       this.duckReleaseTimer = null;
@@ -411,8 +420,9 @@ export class SharyatAudio {
     const clip = typeof clipOrId === 'string' ? REAL_DIALOGUE_MAP[clipOrId] : clipOrId;
     if (!clip || (!allowRepeat && !this._unused(clip)) || this.muted || !this.voicesEnabled) return false;
     if (!priority && (this.loadingSpeech || this.isRealDialoguePlaying() || performance.now() < this.ttsUntil)) return false;
+    if (!this.volumes.master || !this.volumes.voice) return false;
     this.unlock();
-    if (!this.ctx) return false;
+    if (!this.ctx && !this.androidPlayer) return false;
 
     // Reserve before decoding so two simultaneous events cannot schedule the same line.
     const styleInfo = VOICE_STYLE_MAP[styleOverride || this.voiceStyle] || VOICE_STYLES[0];
@@ -421,6 +431,48 @@ export class SharyatAudio {
     const key = this._lineKey(clip);
     const addedToPool = !allowRepeat && this.raceLines && !this.raceLines.has(key);
     if (addedToPool) this.raceLines.add(key);
+
+    if (this.androidPlayer) {
+      this._stopSpeech();
+      this.stopActiveDialogue();
+      this.nativeClip = true;
+      try {
+        const result = await this.androidPlayer.play({
+          id: clip.id, style: styleInfo.id, volume: this.volumes.master * this.volumes.voice,
+        });
+        if (request !== this.speechRequest) return false;
+        if (result.cancelled) {
+          this.nativeClip = this.loadingSpeech = false;
+          if (addedToPool) this.raceLines?.delete(key);
+          this._duckBackground(false);
+          return false;
+        }
+        this.loadingSpeech = false;
+        this.activeClipId = clip.id;
+        this.lastSpeechTime = performance.now();
+        this._duckBackground(true, .23);
+        this.duckReleaseTimer = setTimeout(() => {
+          if (!this.nativeClip || request !== this.speechRequest) return;
+          this.nativeClip = false;
+          this.activeClipId = null;
+          this._duckBackground(false);
+        }, result.durationMs + 60);
+        this.onVoiceShout?.(clip.mr, clip.speaker, {
+          isRealAudio:true, style:styleInfo, clipId:clip.id, durationMs:result.durationMs + 450,
+        });
+        return true;
+      } catch (error) {
+        if (request !== this.speechRequest) return false;
+        this.stopActiveDialogue();
+        this._duckBackground(false);
+        console.warn('Using Web Audio for commentary', error);
+      }
+    }
+    if (!this.ctx) {
+      this.loadingSpeech = false;
+      if (addedToPool) this.raceLines?.delete(key);
+      return false;
+    }
     if (this.ctx.state === 'suspended' && !this.ctx.startRendering) {
       try { await this.ctx.resume(); } catch {}
     }
@@ -511,25 +563,18 @@ export class SharyatAudio {
     return picked;
   }
 
-  /**
-   * Personalized Grand Entry / Farm commentary announcement.
-   * Shows the live Marathi chyron AND pairs authentic Hindkesari audio (never consumes race heat lines).
-   */
+  // The pickup is part of the heat. Reserve its recordings in the same
+  // history as the countdown and let the actual clip drive the ticker.
   triggerEntryLine(category, customMarathi, speaker, clipId = null) {
     if (this.muted || !this.voicesEnabled) return;
-    if (this.onVoiceShout && customMarathi) {
-      this.onVoiceShout(customMarathi, speaker, {
-        isRealAudio: Boolean(clipId),
-        style: this.getVoiceStyleInfo(),
-        durationMs: 3200,
+    if (clipId && (this.androidPlayer || this.ctx?.state === 'running')) {
+      return this.playRealDialogue(clipId, { priority: false });
+    }
+    if (!this.realClipsOnly) return this.triggerMarathiVoice(category, false);
+    if (customMarathi) {
+      this.onVoiceShout?.(customMarathi, speaker, {
+        isRealAudio: false, style: this.getVoiceStyleInfo(), durationMs: 3200,
       });
-    }
-    if (clipId && this.ctx && this.ctx.state === 'running') {
-      this.playRealDialogue(clipId, { priority: false, allowRepeat: true });
-      return;
-    }
-    if (!this.realClipsOnly) {
-      this.triggerMarathiVoice(category, true);
     }
   }
 
@@ -603,10 +648,11 @@ export class SharyatAudio {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      this.ctx = new AudioCtx({ latencyHint: 'balanced' });
+      try { this.ctx = new AudioCtx({ latencyHint: 'balanced' }); }
+      catch { return; }
 
       this._connectMixer();
-      this._decodeDialogue('04_mahasangram');
+      if (!this.androidPlayer) this._decodeDialogue('04_mahasangram');
 
       const sr = this.ctx.sampleRate;
       const len = sr * 3;
@@ -653,6 +699,9 @@ export class SharyatAudio {
     if (typeof band === 'number') this.volumes.band = Math.max(0, Math.min(1, band));
     if (typeof voice === 'number') this.volumes.voice = Math.max(0, Math.min(1, voice));
     if (typeof crowd === 'number') this.volumes.crowd = Math.max(0, Math.min(1, crowd));
+    if (this.nativeClip) {
+      this.androidPlayer.setVolume({volume:this.volumes.master * this.volumes.voice}).catch(() => {});
+    }
     if (typeof sfx === 'number') this.volumes.sfx = Math.max(0, Math.min(1, sfx));
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -1240,7 +1289,19 @@ export class SharyatAudio {
 
   update(dt, { phase, speed, progress, isWet, boosting, nitroActive, airborne }) {
     this.beatPulse = Math.max(0, this.beatPulse - dt * 4.5);
-    if (!this.ctx || this.ctx.state !== 'running' || this.muted) return;
+    if (this.muted) return;
+    // Native calls still run while WebView's AudioContext is suspended.
+    // Let a long starting line finish instead of losing the next call.
+    const webReady = this.ctx?.state === 'running';
+    if (phase === 'racing' && this.voicesEnabled && (webReady || this.androidPlayer)) {
+      this.crowdShoutTimer -= dt;
+      if (this.crowdShoutTimer <= 0 && !this.loadingSpeech && !this.isRealDialoguePlaying() &&
+          performance.now() >= this.ttsUntil && performance.now() - this.lastSpeechTime >= 3400) {
+        this.crowdShoutTimer = 8.2 + Math.random() * 4;
+        this.triggerMarathiVoice('crowdCheer', false);
+      }
+    }
+    if (!webReady) return;
 
     const now = this.ctx.currentTime;
     const lookahead = 0.11;
@@ -1292,14 +1353,6 @@ export class SharyatAudio {
         this.bandStep = (this.bandStep + 1) % 16;
         if (this.bandStep === 0) this.barCount++;
         this.nextNoteTime += stepDur;
-      }
-    }
-
-    if (phase === 'racing' && this.voicesEnabled) {
-      this.crowdShoutTimer -= dt;
-      if (this.crowdShoutTimer <= 0) {
-        this.crowdShoutTimer = 8.2 + Math.random() * 4.0;
-        this.triggerMarathiVoice('crowdCheer', false);
       }
     }
 

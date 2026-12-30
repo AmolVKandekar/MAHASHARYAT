@@ -64,7 +64,7 @@ class Sculpt:
 def make_face(api, ctx):
     s = Sculpt(api)
     skin, hair, accent = ctx['m_skin'],ctx['m_hair'],ctx['m_accent']
-    hero, lady = ctx['is_jockey'],ctx['is_female']
+    hero, lady = ctx['is_jockey'] or ctx['pose']=='walk',ctx['is_female']
     parent = ctx['hroot']
     center = Vector(ctx['head_c'])
     mat = api['make_mat']
@@ -236,7 +236,7 @@ def make_face(api, ctx):
 
 def make_body(api,ctx):
     s=Sculpt(api)
-    hero, lady = ctx['is_jockey'],ctx['is_female']
+    hero, lady = ctx['is_jockey'] or ctx['pose']=='walk',ctx['is_female']
     h,lean,z,sw = ctx['hip_z'],ctx['lean_y'],ctx['shoulder_z'],ctx['shoulder_w']
     skin, shirt, accent = ctx['m_skin'],ctx['m_shirt'],ctx['m_accent']
     outer=ctx['m_vest'] or shirt
@@ -283,12 +283,17 @@ def make_body(api,ctx):
                     (side*.124,lean*.8+.111,z-.122),(side*.124,lean+.081,z+.016)],
                     [.003]*4,accent)
         for level,depth in ((h+.158,-.192),(h+.236,-.218),(h+.321,-.257),(h+.381,-.266),(h+.432,-.244)):
+            if ctx['pose']=='walk': depth = -.13 if level < h+.3 else -.15
             s.oval((0,depth,level),(.009,.011,.009),gold,10)
         for i in range(3):
             path=[(.038+.014*j+.013*sin(i+j*.7),.123+.011*j,h+.074-.049*j+.007*i) for j in range(6)]
             s.tube(path,[.024,.022,.024,.024,.021,.019],accent,8,X,.35)
 
+    walking = ctx['pose']=='walk'
+    if walking:
+        s.finish(ctx['hroot'],ctx['prefix']+'_Tunic')
     for side, shoulder, elbow, grip in [('L',ctx['sL'],ctx['eL'],ctx['hL']),('R',ctx['sR'],ctx['eR'],ctx['hR'])]:
+        if walking: s = Sculpt(api)
         a,e,g=map(Vector,(shoulder,elbow,grip))
         sign=1 if side=='L' else -1
         d=(g-e).normalized()
@@ -353,4 +358,5 @@ def make_body(api,ctx):
                 point(-.022,-.02,0),point(-.042,.003,.012),point(-.058,.019,.017),point(-.07,.038,.016)]
         s.tube(thumb,[.018,.016,.012,.009],skin,8 if hero else 6)
         s.oval(thumb[-1],(.009,.009,.009),skin,8 if hero else 6)
-    s.finish(ctx['hroot'],ctx['prefix']+'_Garments_and_hands')
+        if walking: s.finish(ctx['hroot'],ctx['prefix']+'_Arm_'+side)
+    if not walking: s.finish(ctx['hroot'],ctx['prefix']+'_Garments_and_hands')

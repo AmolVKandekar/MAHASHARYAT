@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MAX_TEAMS } from './Grid.js';
 
 const fields = ['distance', 'lateral', 'lateralVel', 'speed', 'jumpY', 'jumpVel',
   'stumbleTimer', 'motionTime', 'isAirborne', 'boosting', 'nitroActive'];
@@ -14,7 +15,7 @@ const cycleAt = (a, b, t) => lerp(a, b < a ? b+1 : b, t) % 1;
 export class FinishReplay {
   constructor() {
     this.times = new Float64Array(capacity);
-    this.frames = new Float64Array(capacity * 4 * stride);
+    this.frames = new Float64Array(capacity * MAX_TEAMS * stride);
     this.target = new THREE.Vector3();
     this.reset();
   }
@@ -32,7 +33,7 @@ export class FinishReplay {
     if (!racers[0].finished && time - this.last < 1/90) return;
     const slot = this.count++ % capacity;
     this.times[slot] = this.last = time;
-    let n = slot * 4 * stride;
+    let n = slot * MAX_TEAMS * stride;
     for (const r of racers) {
       for (const key of fields) this.frames[n++] = r[key];
       this.frames[n++] = r.leftRig.cycle;
@@ -57,7 +58,7 @@ export class FinishReplay {
       const t = this.crossing - this.times[slot];
       if (t > this.span * 2/3) continue;
       const gap = t < this.span/3 ? finalGap : clearance;
-      const base = slot * 4 * stride;
+      const base = slot * MAX_TEAMS * stride;
       gap[0] = Math.min(gap[0], 7.8 - this.frames[base+1]);
       gap[1] = Math.min(gap[1], 7.8 + this.frames[base+1]);
       for (let j = 1; j < teamCount; j++) {
@@ -88,8 +89,8 @@ export class FinishReplay {
     const span = t1 - t0;
     const alpha = span > 0 ? THREE.MathUtils.clamp((t - t0) / span, 0, 1) : 0;
     const data = this.frames;
-    let a = (lo % capacity) * 4 * stride;
-    let b = (hi % capacity) * 4 * stride;
+    let a = (lo % capacity) * MAX_TEAMS * stride;
+    let b = (hi % capacity) * MAX_TEAMS * stride;
     for (const r of racers) {
       for (const key of fields) {
         r[key] = typeof r[key] === 'boolean' ? Boolean(data[alpha < .5 ? a : b]) : lerp(data[a], data[b], alpha);

@@ -72,6 +72,10 @@ select {
 /* LOADING OVERLAY                                                           */
 /* ========================================================================= */
 
+/* Paint a black first frame before the JS bundle and studio film arrive. */
+body.booting { background:#000; }
+body.booting #loading-overlay { background:#000; }
+body.booting .loading-card { visibility:hidden; }
 #loading-overlay {
   position: fixed;
   inset: 0;
@@ -248,6 +252,7 @@ select {
 .tactical-chip.highlight { color: #141008; background: linear-gradient(135deg, #ffd45a, #f09e10); border-color: #ffe28a; }
 
 /* Avoid full-screen compositor blur passes on high-density touch displays. */
+body.smooth-graphics.phase-racing :is(#telemetry-panel,#race-progress-bar,#voice-toast,#top-bar,#hud-actions,.action-pad-btn),
 body.is-touch.phase-racing :is(#telemetry-panel,#race-progress-bar,#voice-toast,
   .touch-pill,.touch-steer-btn,.touch-circle-btn,.mobile-pause-btn) {backdrop-filter:none}
 body.is-touch.phase-lobby :is(.profile-card,.lobby-stat-card,.tactical-chip,.rail-tile,.heat-selector-card) {backdrop-filter:none}
@@ -1198,6 +1203,8 @@ body.is-touch.phase-racing #fps-badge {
 .rail-dot.ai1 { background: #d91c3b; z-index: 3; }
 .rail-dot.ai2 { background: #2177e8; z-index: 2; }
 .rail-dot.ai3 { background: #19a354; z-index: 1; }
+.rail-dot.ai4 { background: #b654ef; z-index: 1; }
+.five-jodi { background:#ffcf63; color:#311803; font-size:10px; border-radius:4px; padding:2px 4px; white-space:nowrap; }
 
 #countdown-banner { position: fixed; top: 42%; left: 50%; transform: translate(-50%, -50%); z-index: 30; text-align: center; pointer-events: none; }
 #countdown-text { font-size: 96px; font-weight: 900; color: #fff; text-shadow: 0 6px 32px rgba(255, 106, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.8); }
@@ -1985,7 +1992,7 @@ body.is-touch .stamina-wrap {
   .profile-name-row strong { font-size: 10px; }
   .tier-pill { font-size: 8.5px; padding: 1px 5px; white-space: nowrap; }
   .profile-sub-row { font-size: 8.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lobby-center-brand { display: none; }
+  .lobby-top .lobby-logo { width: 64px; }
   .lobby-top-right { gap: 3px; }
   .lobby-top-right .tactical-chip { padding: 4px 6px; font-size: 9.5px; }
   .lobby-right-rail {
@@ -2127,6 +2134,17 @@ body.is-touch .stamina-wrap {
   font-weight: 700;
   text-align: center;
 }
+.farm-prompt:disabled { cursor: default; opacity: 1; }
+.farm-prompt:enabled { background: #ffcf62; border-color: #ffe7a3; color: #251804; cursor: pointer; min-height: 36px; }
+body.phase-farm #action-popup {
+  top: auto;
+  bottom: 112px;
+  width: max-content;
+  max-width: 75vw;
+  text-align: center;
+  font-size: clamp(11px, 1.6vw, 14px);
+  letter-spacing: 0;
+}
 .farm-action-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 
 .farm-touch-pad {
@@ -2160,7 +2178,7 @@ body.is-touch .farm-touch-pad { display: flex; }
   .farm-meters { font-size: 10px; gap: 8px; }
   .farm-action-bar { bottom: max(10px, env(safe-area-inset-bottom)); }
   .farm-prompt { font-size: 10px; padding: 4px 10px; }
-  .farm-action-btns button { padding: 6px 10px; font-size: 11px; }
+  .farm-action-btns button { min-height: 36px; padding: 6px 10px; font-size: 11px; }
   body.is-touch .farm-action-bar { left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; align-items: flex-end; max-width: 58vw; }
 }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mahasharyat-v8-brand';
+const CACHE_NAME = 'mahasharyat-v12-release';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,10 @@ const CORE_ASSETS = [
   './icon-192.png',
   './icon-512.png',
   './maskable.png',
+  './models/farmer.glb',
+  './models/khillar_bull_race_rival.glb',
+  './models/marwari_horse_race_rival.glb',
+  './models/chhakda_cart_race_rival.glb',
   './models/khillar_bull_rival.glb',
   './models/marwari_horse_rival.glb',
   './models/chhakda_cart_rival.glb',
@@ -20,6 +24,9 @@ const CORE_ASSETS = [
   './models/finish_arch.glb',
   './models/spectator_mandap.glb',
   './models/trackside_crowd.glb',
+  './models/trackside_crowd_distant.glb',
+  './models/marathi_band_distant.glb',
+  './models/spectator_mandap_distant.glb',
   './models/trackside_crowd_far.glb',
   './models/marathi_band_far.glb',
   './models/spectator_mandap_far.glb',

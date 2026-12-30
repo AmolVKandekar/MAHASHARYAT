@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { detailEarth, poolTexture } from '../assets/Earth.js';
 import { treeCrown } from '../assets/Foliage.js';
+import { placeShops } from './Fairground.js';
 import { courseSeed } from './CourseSeeds.js';
 import { TrackPath } from './TrackMath.js';
 import {
@@ -48,6 +49,7 @@ export class PlaygroundBuilder {
     const numLanes = options.numLanes ?? 3;
     const level = options.level ?? 1;
     this.isMobile = Boolean(options.isMobile);
+    this.fastGround = Boolean(options.fastGround);
     this.shadowQuality = options.shadowQuality || (this.isMobile ? 'medium' : 'high');
     this.natureDensity = options.natureDensity || (this.isMobile ? 'medium' : 'high');
     const lengthScale = options.trackLengthScale ?? 1.0;
@@ -112,6 +114,7 @@ export class PlaygroundBuilder {
 
     // 9. Blender GLB Mandaps, Temples, Bastions, Floodlights, Banyans & Palms
     this._placeBlenderProps(config, track, sampleTerrainY, group, disposables, rand);
+    this._placeShops(config,track,sampleTerrainY,group,disposables,numLanes===5);
 
     // 9b. Lush Natural Countryside Grass, Wildflowers, Organic Neem/Mango Trees & Village Landmarks!
     this._buildNaturalGrassAndShrubs(config, track, sampleTerrainY, group, disposables, rand);
@@ -133,11 +136,26 @@ export class PlaygroundBuilder {
       this._buildBoulders(config, track, sampleTerrainY, group, disposables, rand);
     }
 
+    // Freeze local transforms on stationary scenery. Otherwise Three.js
+    // rebuilds thousands of matrices per frame, even on hidden LOD branches.
+    group.updateMatrixWorld(true);
+    group.traverse(node => { node.matrixAutoUpdate = false; });
+    for (const {mesh} of [...animatedFlags, ...animatedWater]) mesh.matrixAutoUpdate = true;
+    for (const {node} of [...animatedPeople,...animatedBand]) node.matrixAutoUpdate = true;
+    if (lights.sun) {
+      lights.sun.matrixAutoUpdate = true;
+      if (lights.sun.target) lights.sun.target.matrixAutoUpdate = true;
+    }
+
     const zones = [];
-    const far = this.isMobile ? 122 : 174;
+    const far = this.isMobile ? 122 : this.fastGround ? 147 : 174;
     for (const node of group.children) {
       if (node.isInstancedMesh) disposables.push(node);
       const key = node.userData.assetKey;
+      // Avoid drawing high-density crowds that only occupy a few pixels.
+      if (this.fastGround && node.isLOD && node.levels.length === 3) {
+        node.levels[2].distance = key === 'spectator_mandap' ? 39 : 30;
+      }
       if (key || node.userData.roadside) {
         const range = key === 'spectator_mandap' ? far*1.2 :
           key === 'trackside_crowd' || key === 'marathi_band' ? far :
@@ -152,6 +170,8 @@ export class PlaygroundBuilder {
       track,
       group,
       lights,
+      skyMat,
+      fog: scene.fog,
       obstacles,
       sampleTerrainY,
       update: (time, dt, beatPulse = 0, focusPos = null, cameraPosition = focusPos) => {
@@ -188,14 +208,19 @@ export class PlaygroundBuilder {
           w.mesh.position.y = w.baseY + Math.sin(time * 1.4 + w.phase) * 0.07;
         }
         // Drifting cloud sea below Raigad Fort
-        for (const c of animatedClouds) {
-          c.mesh.position.x = c.baseX + Math.sin(time * 0.08 + c.phase) * 14;
+        if (animatedClouds.length) {
+          const instances = animatedClouds[0].mesh.instanceMatrix;
+          for (let i=0; i<animatedClouds.length; i++) {
+            const c = animatedClouds[i];
+            instances.array[16*i+12] = c.baseX + Math.sin(time*.08 + c.phase)*14;
+          }
+          instances.needsUpdate = true;
         }
         // Animate cheering trackside people bouncing & swaying to the excitement!
         const excitement = 0.055 + beatPulse * 0.095;
         for (let i = 0; i < animatedPeople.length; i++) {
           const p = animatedPeople[i];
-          if (!p.cluster.visible || (cameraPosition && p.cluster.position.distanceToSquared(cameraPosition) > 3025)) continue;
+          if (!p.cluster.visible || !p.cluster.levels[0].object.visible) continue;
           const bounce = Math.max(0, Math.sin(time * 5.2 + p.phase)) * excitement*.38;
           p.node.position.y = p.baseY + bounce;
           p.node.rotation.z = Math.sin(time * 3.8 + p.phase) * 0.028;
@@ -203,7 +228,7 @@ export class PlaygroundBuilder {
         // Animate Marathi Band musicians drumming & swaying in exact sync with the live beat!
         for (let i = 0; i < animatedBand.length; i++) {
           const b = animatedBand[i];
-          if (!b.cluster.visible) continue;
+          if (!b.cluster.visible || !b.cluster.levels[0].object.visible) continue;
           const hit = Math.max(beatPulse, Math.abs(Math.sin(time * 6.8 + b.phase)) * 0.5);
           b.node.position.y = b.baseY + hit * 0.09;
           b.node.rotation.x = Math.sin(time * 7.5 + b.phase) * 0.08 * (0.5 + hit);
@@ -250,6 +275,8 @@ export class PlaygroundBuilder {
       isRainy: config.props.rain,
     });
     const skyMesh = new THREE.Mesh(skyGeo, skyMat);
+    // Fill only pixels that survive the opaque depth test.
+    skyMesh.renderOrder = 6;
     skyMesh.position.copy(track.center);
     group.add(skyMesh);
     disposables.push(skyGeo, skyMat);
@@ -309,7 +336,8 @@ export class PlaygroundBuilder {
     const spanZ = track.bounds.max.z - track.bounds.min.z;
     const maxExtent = Math.max(spanX, spanZ, 520);
     const size = Math.max(1220, Math.round(maxExtent + 520));
-    const segs = this.isMobile ? 116 : 160;
+    // Both sizes use the same full-resolution track and berm ribbons.
+    const segs = this.isMobile || this.fastGround ? 116 : 160;
 
     const geo = new THREE.PlaneGeometry(size, size, segs, segs);
     geo.rotateX(-Math.PI / 2);
@@ -321,6 +349,9 @@ export class PlaygroundBuilder {
     const cInner = new THREE.Color(tCfg.colorInner);
     const cMid = new THREE.Color(tCfg.colorMid);
     const cOuter = new THREE.Color(tCfg.colorOuter);
+    // The darkest wet clays can lose all colour in a deep shadow. Blend
+    // a little reflected sky / grass light into the baked colour there.
+    const bounce = new THREE.Color(config.props.rain ? 0x87794b : 0x7b7356);
     const cRidge = new THREE.Color(tCfg.biome === 'konkan_coast' ? '#3d6342' : '#5e564a');
     const tmpCol = new THREE.Color();
 
@@ -409,6 +440,10 @@ export class PlaygroundBuilder {
         tmpCol.offsetHSL(n2 * 0.018, n * 0.04, n * 0.055 + n2 * 0.025);
       }
 
+      if (this.fastGround && (config.props.rain || config.atmosphere.isNight)) {
+        const light = Math.max(tmpCol.r,tmpCol.g,tmpCol.b);
+        tmpCol.lerp(bounce, Math.max(0, .28 - light*1.6));
+      }
       return { y, r: tmpCol.r, g: tmpCol.g, b: tmpCol.b };
     };
 
@@ -443,7 +478,9 @@ export class PlaygroundBuilder {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = this.fastGround ? new THREE.MeshLambertMaterial({
+      map: this.groundDetail.map, vertexColors:true, color:0xffffff,
+    }) : new THREE.MeshStandardMaterial({
       vertexColors: true,
       map: this.groundDetail.map,
       bumpMap: this.groundDetail.bumpMap,
@@ -454,6 +491,7 @@ export class PlaygroundBuilder {
 
     detailEarth(mat, { wet:config.props.rain, night:config.atmosphere.isNight });
     const terrainMesh = new THREE.Mesh(geo, mat);
+    terrainMesh.renderOrder = 4;
     terrainMesh.receiveShadow = true;
     disposables.push(geo, mat);
 
@@ -506,6 +544,7 @@ export class PlaygroundBuilder {
     berm.setIndex(indices);
     berm.computeVertexNormals();
     const shoulders = new THREE.Mesh(berm, mat);
+    shoulders.renderOrder = 3;
     shoulders.receiveShadow = true;
     terrainMesh.add(shoulders);
     disposables.push(berm);
@@ -523,6 +562,7 @@ export class PlaygroundBuilder {
       wet: sCfg.wet,
       seed: config.index * 31 + 5,
     });
+    if (this.fastGround) trackTex.anisotropy = 4;
     const repeatY = Math.round(track.totalLength / 15);
     trackTex.repeat.set(1, repeatY);
     trackBump.repeat.set(1, repeatY);
@@ -576,7 +616,12 @@ export class PlaygroundBuilder {
     geo.setIndex(indices);
     geo.computeVertexNormals();
 
-    const mat = new THREE.MeshStandardMaterial({
+    // Use the soil field's packed normals instead of three height samples
+    // and a per-pixel environment lookup on the frame-rate preset.
+    const mat = this.fastGround ? new THREE.MeshPhongMaterial({
+      map:trackTex, specular:sCfg.wet ? 0x555e65 : 0x242220,
+      shininess:sCfg.wet ? 46 : 7, side:THREE.DoubleSide,
+    }) : new THREE.MeshStandardMaterial({
       map: trackTex,
       bumpMap: trackBump,
       bumpScale: sCfg.wet ? 0.14 : 0.30,
@@ -587,6 +632,7 @@ export class PlaygroundBuilder {
 
     detailEarth(mat, { road:true, wet:sCfg.wet, night:config.atmosphere.isNight });
     const ribbon = new THREE.Mesh(geo, mat);
+    ribbon.renderOrder = 2;
     ribbon.receiveShadow = true;
     group.add(ribbon);
     disposables.push(geo, mat);
@@ -756,22 +802,27 @@ export class PlaygroundBuilder {
       });
       disposables.push(pGeo, pMat, puddle);
       const puddleCount = Math.min(28, Math.max(16, Math.round(track.totalLength / 28)));
+      const puddles = new THREE.InstancedMesh(pGeo, pMat, puddleCount);
+      const pud = new THREE.Object3D();
+      group.add(puddles);
       for (let i = 0; i < puddleCount; i++) {
         const d = 28 + (i / puddleCount) * (track.totalLength - 56);
         const lat = ((i % 3) - 1) * 4.4;
         const tf = track.getWorldTransform(d, lat);
-        const pud = new THREE.Mesh(pGeo, pMat);
         pud.position.copy(tf.position).add(new THREE.Vector3(0, 0.068, 0));
         pud.scale.set(0.68 + (i % 3) * 0.22, 1, .7 + (i % 2) * 0.48);
         pud.rotation.set(tf.pitch, tf.yaw, 0, 'YXZ');
-        group.add(pud);
+        pud.updateMatrix();
+        puddles.setMatrixAt(i,pud.matrix);
       }
     }
   }
 
   _buildCloudSea(track, group, disposables, animatedClouds, rand) {
     const cloudGeo = new THREE.SphereGeometry(18, 12, 8);
-    const cloudMat = new THREE.MeshStandardMaterial({
+    const cloudMat = this.fastGround ? new THREE.MeshLambertMaterial({
+      color:0xfff3e2, transparent:true, opacity:.74,
+    }) : new THREE.MeshStandardMaterial({
       color: 0xfff3e2,
       roughness: 0.95,
       transparent: true,
@@ -779,18 +830,24 @@ export class PlaygroundBuilder {
     });
     disposables.push(cloudGeo, cloudMat);
 
-    for (let i = 0; i < 42; i++) {
-      const ang = (i / 42) * Math.PI * 2 + rand() * 0.2;
+    const mesh = new THREE.InstancedMesh(cloudGeo, cloudMat, 42);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const puff = new THREE.Object3D();
+    for (let i = 0; i < mesh.count; i++) {
+      const ang = (i / mesh.count) * Math.PI * 2 + rand() * 0.2;
       const dist = 78 + rand() * 195;
       const cx = track.center.x + Math.cos(ang) * dist;
       const cz = track.center.z + Math.sin(ang) * (dist * 1.25);
       const cy = -18 - rand() * 14;
-      const mesh = new THREE.Mesh(cloudGeo, cloudMat);
-      mesh.position.set(cx, cy, cz);
-      mesh.scale.set(1.6 + rand() * 2.2, 0.36 + rand() * 0.22, 1.4 + rand() * 2.0);
-      group.add(mesh);
-      animatedClouds.push({ mesh, baseX: cx, phase: rand() * Math.PI * 2 });
+      puff.position.set(cx, cy, cz);
+      puff.scale.set(1.6 + rand() * 2.2, 0.36 + rand() * 0.22, 1.4 + rand() * 2.0);
+      puff.updateMatrix();
+      mesh.setMatrixAt(i, puff.matrix);
+      animatedClouds.push({mesh, baseX:cx, phase:rand()*Math.PI*2});
     }
+    mesh.computeBoundingSphere();
+    mesh.boundingSphere.radius += 14; // cover the whole drift cycle
+    group.add(mesh);
   }
 
   _placeTrackGates(config, track, group) {
@@ -853,7 +910,7 @@ export class PlaygroundBuilder {
     const hasRightWater = config.props.waterType === 'river' || config.props.waterType === 'ocean';
     // Dense realistic cheering Maharashtra villagers lining both sides of the longer 700-820m track!
     const baseStep = config.props.flagDensity === 'ultra' ? 28 : 36;
-    const step = Math.max(22, baseStep / crowdMultiplier);
+    const step = Math.max(14, baseStep / crowdMultiplier);
 
     let clusterIdx = 0;
     for (let dist = track.startDist + 14; dist < track.totalLength - 18; dist += step) {
@@ -862,14 +919,21 @@ export class PlaygroundBuilder {
         const latOff = side * (hw + 2.4 + rand() * 1.4);
         const tf = track.getWorldTransform(dist + (rand() - 0.5) * 4, latOff);
         const y = sampleTerrainY(tf.position.x, tf.position.z);
-        if (y < -1.0) continue;
+        if (Math.abs(y-tf.position.y) > 2.5) continue;
 
         const crowd = this.assets.clone('trackside_crowd');
         crowd.position.set(tf.position.x, y - 0.05, tf.position.z);
         crowd.rotation.y = tf.yaw + (side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-        // Match individual feet to the slope on both levels of detail.
+        // Fit the whole distant silhouette to the verge. Closer people
+        // stand on individual foot positions and retain animated pivots.
         crowd.updateMatrixWorld(true);
         for (const { object } of crowd.levels) {
+          if (object.userData.assetKey.endsWith('_distant')) {
+            const l = crowd.localToWorld(new THREE.Vector3(-2.6,0,0));
+            const r = crowd.localToWorld(new THREE.Vector3(2.6,0,0));
+            object.rotation.z = Math.atan2(sampleTerrainY(r.x,r.z)-sampleTerrainY(l.x,l.z),5.2);
+            continue;
+          }
           for (let v=0;v<6;v++) {
             const person = object.getObjectByName('Villager_' + v + '_Anim');
             if (!person) continue;
@@ -893,6 +957,10 @@ export class PlaygroundBuilder {
         clusterIdx++;
       }
     }
+  }
+
+  _placeShops(...args) {
+    placeShops(this.assets, ...args);
   }
 
   _placeBlenderProps(config, track, sampleTerrainY, group, disposables, rand) {
@@ -1055,7 +1123,7 @@ export class PlaygroundBuilder {
 
   /**
    * Lush natural Maharashtra wild grass tufts, roadside bushes & marigold wildflowers
-   * built via InstancedMesh (1 draw call each -> locked 60 FPS on PC & Android!).
+   * built with a shared instanced mesh per vegetation type.
    */
   _buildNaturalGrassAndShrubs(config, track, sampleTerrainY, group, disposables, rand) {
     const hw = track.halfWidth;
@@ -1064,7 +1132,6 @@ export class PlaygroundBuilder {
 
     // 1. Slender natural 5-blade curved wild grass tuft geometry (delicate fine blades, no chunky quads!)
     const bladeVerts = [];
-    const bladeNorms = [];
     const bladeIdx = [];
     let vOff = 0;
     for (let b = 0; b < 5; b++) {
@@ -1083,27 +1150,30 @@ export class PlaygroundBuilder {
         ox + px, 0, oz + pz,
         ox + cos * lean, h, oz + sin * lean
       );
-      for (let k = 0; k < 3; k++) bladeNorms.push(0, 1, 0);
       bladeIdx.push(vOff, vOff + 1, vOff + 2);
       vOff += 3;
     }
     const grassGeo = new THREE.BufferGeometry();
     grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(bladeVerts, 3));
-    grassGeo.setAttribute('normal', new THREE.Float32BufferAttribute(bladeNorms, 3));
     grassGeo.setIndex(bladeIdx);
 
     const isDry = biome === 'red_deccan' || biome === 'deccan_arid' || biome === 'riverbank';
     const isLush = biome === 'sugarcane_valley' || biome === 'konkan_coast' || biome === 'monsoon_mud';
     const grassBase = isLush ? 0x3b7a2c : isDry ? 0x7a7d3a : 0x4f7432;
-    const grassMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.92,
+    // Dark roots and warm tips give the verge depth without extra draw calls.
+    const bladeColors = bladeIdx.flatMap(i => i % 3 === 2 ? [1.37, 1.25, 0.86] : [0.38, 0.31, 0.23]);
+    grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(bladeColors, 3));
+    // A blade is a single two-sided sheet. Baked colour prevents the
+    // reverse side from turning black as the chase camera moves past.
+    const grassMat = new THREE.MeshBasicMaterial({
+      color: config.atmosphere.isNight ? 0x68759a : 0xffffff,
+      vertexColors: true,
       side: THREE.DoubleSide,
     });
     disposables.push(grassGeo, grassMat);
 
     const densityMult = this.natureDensity === 'low' ? 0.35 : this.natureDensity === 'high' ? 1.15 : 0.72;
-    const grassCount = Math.round((this.isMobile ? 900 : 1800) * densityMult);
+    const grassCount = Math.round((this.isMobile ? 3000 : 5900) * densityMult);
     const grassMesh = new THREE.InstancedMesh(grassGeo, grassMat, grassCount);
     const dummy = new THREE.Object3D();
     const cTmp = new THREE.Color();
@@ -1113,9 +1183,9 @@ export class PlaygroundBuilder {
     for (let i = 0; i < grassCount; i++) {
       const dist = rand() * track.totalLength;
       const side = hasRightWater ? (rand() > 0.22 ? -1 : 1) : (rand() > 0.5 ? 1 : -1);
-      // 55% hug the natural track shoulders (hw+1.45 to hw+11), 45% carpet surrounding meadows & hills!
-      const nearShoulder = rand() < 0.55;
-      const maxLat = side > 0 && hasRightWater ? 8.5 : nearShoulder ? 11.5 : 82;
+      // Concentrate the detail along the part of the verge visible at racing speed.
+      const nearShoulder = rand() < 0.8;
+      const maxLat = nearShoulder ? 5 : side > 0 && hasRightWater ? 8.5 : 82;
       const offset = side * (hw + 1.45 + rand() * maxLat);
       const tf = track.getWorldTransform(dist, offset);
       const y = sampleTerrainY(tf.position.x, tf.position.z);
@@ -1339,7 +1409,10 @@ export class PlaygroundBuilder {
     const hw = track.halfWidth + 2.15;
 
     const poleGeo = new THREE.CylinderGeometry(0.04, 0.055, 4.4, 6);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0xdec89c, roughness: 0.72 });
+    const poleMat = new THREE.MeshLambertMaterial({ color: 0xdec89c });
+    const poles = new THREE.InstancedMesh(poleGeo,poleMat,2*Math.ceil(track.totalLength/step));
+    const post = new THREE.Matrix4();
+    group.add(poles);
 
     const flagShape = new THREE.Shape();
     flagShape.moveTo(0, 0);
@@ -1360,11 +1433,7 @@ export class PlaygroundBuilder {
       const tf = track.getWorldTransform(dist, 0);
       for (const side of [-1, 1]) {
         const p = tf.position.clone().addScaledVector(tf.right, side * hw);
-        const pole = new THREE.Mesh(poleGeo, poleMat);
-        pole.userData.roadside = true;
-        pole.position.set(p.x, p.y + 2.2, p.z);
-        group.add(pole);
-
+        poles.setMatrixAt(idx,post.makeTranslation(p.x,p.y+2.2,p.z));
         const fMat = flagMats[idx % flagMats.length];
         const flag = new THREE.Mesh(flagGeo, fMat);
         flag.userData.roadside = true;
@@ -1377,6 +1446,7 @@ export class PlaygroundBuilder {
         idx++;
       }
     }
+    poles.count = idx;
   }
 
   _buildOverheadBuntings(config, track, group, disposables) {
@@ -1386,20 +1456,21 @@ export class PlaygroundBuilder {
     triGeo.setAttribute('position',new THREE.Float32BufferAttribute(
       [-.27,.26,0, .27,.26,0, .04,-.29,.065],3));
     triGeo.computeVertexNormals();
-    const mats = [
-      new THREE.MeshStandardMaterial({ color: 0xff6a00, roughness: 0.55 }),
-      new THREE.MeshStandardMaterial({ color: 0xffc815, roughness: 0.55 }),
-      new THREE.MeshStandardMaterial({ color: 0xe61c34, roughness: 0.55 }),
-      new THREE.MeshStandardMaterial({ color: 0xf7f5ed, roughness: 0.60 }),
-    ];
-    for (const mat of mats) mat.side = THREE.DoubleSide;
+    const pennantMat = new THREE.MeshLambertMaterial({side:THREE.DoubleSide});
+    const colors = [0xff6a00,0xffc815,0xe61c34,0xf7f5ed].map(c=>new THREE.Color(c));
+    const matrix = new THREE.Matrix4();
     const ropeMat = new THREE.LineBasicMaterial({ color: 0xffe4b5, transparent: true, opacity: 0.55 });
-    disposables.push(triGeo, ropeMat, ...mats);
+    disposables.push(triGeo, ropeMat, pennantMat);
 
     for (let dist = track.startDist + 72; dist < track.totalLength - 55; dist += 96) {
       const tf = track.getWorldTransform(dist, 0);
       const pts = [];
       const nSegs = 14;
+      const pennants = new THREE.InstancedMesh(triGeo,pennantMat,nSegs-1);
+      pennants.position.copy(tf.position);
+      pennants.position.y += 7;
+      pennants.userData.roadside = pennants.userData.overhead = true;
+      group.add(pennants);
       for (let k = 0; k <= nSegs; k++) {
         const t = k / nSegs;
         const lat = -hw + t * (hw * 2);
@@ -1408,12 +1479,10 @@ export class PlaygroundBuilder {
         p.y += 8.15 - sag;
         pts.push(p);
         if (k > 0 && k < nSegs) {
-          const pennant = new THREE.Mesh(triGeo, mats[(k + Math.round(dist)) % mats.length]);
-          pennant.userData.roadside = true;
-          pennant.userData.overhead = true;
-          pennant.position.copy(p).add(new THREE.Vector3(0, -0.26, 0));
-          pennant.rotation.y = tf.yaw;
-          group.add(pennant);
+          matrix.makeRotationY(tf.yaw);
+          matrix.setPosition(p.x-pennants.position.x,p.y-pennants.position.y-.26,p.z-pennants.position.z);
+          pennants.setMatrixAt(k-1,matrix);
+          pennants.setColorAt(k-1,colors[(k+Math.round(dist))%colors.length]);
         }
       }
       const ropeGeo = new THREE.BufferGeometry().setFromPoints(pts);

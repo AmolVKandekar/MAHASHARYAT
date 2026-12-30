@@ -272,7 +272,7 @@ def bake_contact_shading():
 
 def export_asset(asset_name):
     if asset_name in ('khillar_bull','marwari_horse','chhakda_cart','trackside_crowd',
-                      'spectator_mandap','marathi_band'):
+                      'spectator_mandap','marathi_band','farmer'):
         bake_contact_shading()
     blend_path = os.path.join(SCENES_DIR, f"{asset_name}.blend")
     glb_path = os.path.join(MODELS_DIR, f"{asset_name}.glb")
@@ -339,7 +339,7 @@ def build_realistic_human(
     seg = 12 if detail_level >= 2 else 8
     rng = 8 if detail_level >= 2 else 6
 
-    is_hero_jockey = (pose == "jockey")
+    is_hero_jockey = pose in ("jockey", "walk")
     m_skin = make_shared_mat("H_Skin", tuple(c*f for c,f in zip(skin_tone,(.75,.58,.51))), roughness=0.56)
     m_shirt = make_shared_mat("H_Shirt", shirt_color, roughness=0.76)
     m_lower = make_shared_mat("H_Lower", lower_color, roughness=0.78)
@@ -389,7 +389,7 @@ def build_realistic_human(
                 knee_pt = (sgn * 0.20, -0.10, 0.44)
                 ankle_pt = (sgn * 0.23, 0.05, 0.07)
             else:
-                stride = 0.05 if side == "L" else -0.04
+                stride = 0 if pose == "walk" else (0.05 if side == "L" else -0.04)
                 hip_pt = (sgn * 0.105, 0.0, hip_z)
                 knee_pt = (sgn * 0.115, stride - 0.02, 0.46)
                 ankle_pt = (sgn * 0.115, stride, 0.065)
@@ -416,6 +416,9 @@ def build_realistic_human(
     if pose == "jockey":
         eL, hL = (0.24, -0.32, shoulder_z - 0.14), (0.17, -0.58, shoulder_z - 0.08)
         eR, hR = (-0.28, -0.26, shoulder_z - 0.02), (-0.30, -0.44, shoulder_z + 0.24)
+    elif pose == "walk":
+        eL, hL = (0.262, 0.014, shoulder_z - 0.30), (0.268, -0.145, shoulder_z - 0.525)
+        eR, hR = (-0.262, 0.014, shoulder_z - 0.30), (-0.268, -0.145, shoulder_z - 0.525)
     elif pose in ("cheer", "seated_cheer"):
         eL, hL = (shoulder_w + 0.10, -0.06, shoulder_z + 0.14), (shoulder_w + 0.04, -0.14, shoulder_z + 0.42)
         eR, hR = (-(shoulder_w + 0.10), -0.06, shoulder_z + 0.12), (-(shoulder_w + 0.05), -0.12, shoulder_z + 0.39)
@@ -458,6 +461,36 @@ def build_khillar_bull():
 
 def build_marwari_horse():
     build_animal(globals(), True)
+
+
+def build_farmer():
+    """The same rider on foot. Pivot each rigid section at its actual joint."""
+    clear_scene()
+    base = create_empty("Farmer")
+    human, info = build_realistic_human("Walker", parent=base, pose="walk", detail_level=2,
+        skin_tone=(.54,.33,.20), vest_color=(.86,.14,.10), accent_color=(.98,.42,.04))
+    parts = list(human.children)
+    torso = create_empty("Walk_Torso", (0,0,.88), parent=human)
+    def attach(obj, parent):
+        bpy.context.view_layer.update()
+        transform = obj.matrix_world.copy()
+        obj.parent = parent
+        obj.matrix_world = transform
+    for side, sign in (("L",1),("R",-1)):
+        hip = create_empty("Walk_Hip_"+side, (sign*.105,0,.88), parent=human)
+        knee = create_empty("Walk_Knee_"+side, (sign*.01,-.02,-.42), parent=hip)
+        foot = create_empty("Walk_Ankle_"+side, (0,.02,-.395), parent=knee)
+        arm = create_empty("Walk_Shoulder_"+side, (sign*.215,0,.5), parent=torso)
+        for obj in parts:
+            if obj.name.endswith("_"+side):
+                part = obj.name.split("_")[1]
+                attach(obj, {"Arm":arm, "Thigh":hip, "Knee":knee, "Calf":knee,
+                             "Foot":foot, "Heel":foot}[part])
+        create_empty("Walk_Palm_"+side, Vector(info["hand"+side])-Vector((sign*.215,0,1.38)), parent=arm)
+    for obj in parts:
+        if obj.parent == human:
+            attach(obj, torso)
+    export_asset("farmer")
 
 
 def build_chhakda_cart():
@@ -1146,6 +1179,10 @@ def main():
     print("=" * 68)
     print("Sharyat 3D v2 — Generating 13 Realistic Blender 5.3 Assets")
     print("=" * 68)
+    if '--racers-only' not in sys.argv:
+        build_farmer()
+    if '--farmer-only' in sys.argv:
+        return
     if '--people-only' in sys.argv:
         build_chhakda_cart()
         build_trackside_crowd()

@@ -9,6 +9,24 @@
 .replaying .skip-celeb-btn {align-self:flex-end}
 body:has(.replaying) :is(#voice-toast,#action-popup) {visibility:hidden}
 
+/* Keep the spoken line clear of the pickup title and countdown prizes. */
+body.phase-racing:has(#entry-overlay:not(.hidden)) #voice-toast {
+  top:auto;
+  bottom:max(24px,env(safe-area-inset-bottom));
+  left:max(14px,env(safe-area-inset-left));
+  transform:none;
+  max-width:calc(100vw - 190px);
+  animation:none;
+}
+body.phase-racing:has(#countdown-banner:not(.hidden)) #voice-toast {visibility:hidden}
+#voice-eq-bars i {height:14px; transform-origin:50% 50%; transition:transform 40ms linear}
+body.phase-farm #voice-toast {top:max(78px,env(safe-area-inset-top))}
+@media(max-height:440px) {
+  .entry-banner {padding:5px 14px; gap:1px}
+  .entry-banner strong {font-size:13px}
+  .entry-banner small {font-size:9px}
+  .entry-pill {font-size:9px; padding:2px 7px}
+}
 /* Keep the race clock and speed readout clear on smaller phones. */
 @media (max-width:740px) {
   body.is-touch.phase-racing #race-progress-bar {left:calc(50% + 64px); min-width:250px}
@@ -26,6 +44,78 @@ body:has(.replaying) :is(#voice-toast,#action-popup) {visibility:hidden}
 @keyframes countdownPulse {from {transform:scale(1.27); opacity:.6} to {transform:scale(1); opacity:1}}
 @media(max-width:660px) and (orientation:landscape) {
   #team-inspect {left:54%; right:auto; transform:translateX(-50%)}
+}
+/* Reserve two rows for lobby tools so even long season labels cannot
+   push Explore under the inventory. Leave the track visible in the center. */
+.profile-info {min-width:0}
+.profile-name-row strong, .profile-sub-row {overflow:hidden; white-space:nowrap; text-overflow:ellipsis}
+.profile-name-row .tier-pill {flex:none}
+.rail-ico {display:flex; justify-content:center; white-space:nowrap}
+#rail-mode-ico {font-size:13px}
+@media (max-width:980px), (max-height:540px) {
+  #home-lobby .lobby-top-right {
+    display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:4px;
+    width:min(100%,400px);
+    justify-self:end;
+  }
+  #home-lobby .tactical-chip {
+    height:30px;
+    padding:3px 4px;
+    font-size:10px;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+    overflow:hidden;
+    letter-spacing:0;
+    clip-path:polygon(5px 0,100% 0,calc(100% - 5px) 100%,0 100%);
+    background-color:#12151ee6;
+  }
+  #home-lobby .tactical-chip.active {background-color:#33271deb; color:#ffe7ac}
+  #lobby-btn-season {grid-column:span 2}
+  #lobby-btn-settings {grid-area:1 / 4}
+  #lobby-btn-explore {grid-area:1 / 5}
+  #home-lobby .lobby-right-rail {gap:4px}
+  .rail-ico {flex-shrink:0}
+  #rail-mode-ico {font-size:10px}
+}
+@media (orientation:landscape) and (max-width:980px), (orientation:landscape) and (max-height:540px) {
+  #home-lobby .lobby-top {display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  #home-lobby .lobby-right-rail {
+    top: max(80px, calc(env(safe-area-inset-top) + 72px));
+    bottom: max(8px, env(safe-area-inset-bottom));
+    max-height:none;
+    transform:none;
+    overflow-y:auto;
+    scrollbar-width:thin;
+  }
+  #home-lobby .rail-tile {flex:none; min-height:36px}
+  #home-lobby .rail-tile:first-child {margin-top:auto}
+  #home-lobby .rail-tile.farm-tile {margin-bottom:auto}
+}
+@media (max-width:800px) and (orientation:landscape), (max-width:360px) {
+  #home-lobby :is(#lobby-btn-band,#lobby-btn-voices,#lobby-btn-settings) span {display:none}
+  #home-lobby :is(#lobby-btn-band,#lobby-btn-voices,#lobby-btn-settings) {font-size:14px}
+  #home-lobby .lobby-top-right {gap:3px}
+  #home-lobby .tactical-chip {font-size:9px; padding:2px}
+  #home-lobby .lobby-top-right {grid-template-columns:repeat(3,minmax(0,1fr)) .76fr 1.24fr}
+  #home-lobby .style-chip span {display:none}
+  #home-lobby .style-chip {font-size:14px}
+  #home-lobby .profile-card {min-width:0; width:100%; max-width:245px}
+}
+@media (max-height:355px) and (orientation:landscape) {
+  #home-lobby .lobby-right-rail {gap:3px}
+  #home-lobby .rail-tile {min-height:30px; padding:2px 6px}
+  #home-lobby .rail-tile small {display:none}
+  #home-lobby .rail-tile.farm-tile small {display:block}
+  #home-lobby .lobby-bottom-left {width:min(38vw,246px)}
+  .mode-card-tag .grid-chip, .hero-start-btn .start-sub {display:none}
+  .mode-card-tag {flex-wrap:nowrap}
+  .heat-selector-card h3 {font-size:11px}
+  #home-lobby .level-stepper {gap:2px}
+  #home-lobby .step-btn {width:27px}
+  #home-lobby .hero-start-btn {padding-block:8px}
+  #home-lobby .mini-link {padding:4px 1px}
 }
 /* Podium awards */
 #podium-offer, #countdown-prizes, #finish-prize, #prize-collection {
@@ -51,9 +141,21 @@ body:has(.replaying) :is(#voice-toast,#action-popup) {visibility:hidden}
 #countdown-prizes svg {height:45px; width:90px}
 #countdown-text {line-height:1.42; padding-bottom:0.1em; font-size:clamp(42px,11vh,90px)}
 #countdown-sub {margin-top:4px; letter-spacing:1px; font-size:clamp(11px,2vh,16px)}
-body.phase-racing:has(#countdown-banner:not(.hidden)) #voice-toast {visibility:hidden}
 #finish-prize:not([hidden]) {display:flex; justify-content:center; align-items:center; gap:12px; padding:4px; margin-top:8px; border-radius:9px; font-size:14px}
 #finish-prize svg {height:42px}
+:is(#touch-jump,#btn-hud-jump)[data-cue="approach"] {border-color:#ffbb45; box-shadow:0 0 0 3px #ffb01ac9}
+:is(#touch-jump,#btn-hud-jump)[data-cue="jump"] {border-color:#deffcc; background:#08753b; color:white; box-shadow:0 0 0 4px #72ff9b,0 0 20px #44fa80b3}
+#touch-jump[data-cue="jump"] .tc-key {font-size:0}
+#touch-jump[data-cue="jump"] .tc-key::after {content:"JUMP"; font-size:10px; color:white}
+@media (orientation:landscape) and (max-height:480px) {
+  #finish-modal .finish-card {max-width:650px; padding:8px 14px}
+  #finish-modal .board-row {padding:5px 10px; font-size:12px}
+  #finish-modal .finish-actions {gap:6px}
+  #finish-modal .finish-actions button {padding:9px 8px; font-size:11px}
+  #finish-modal :is(.unlock-banner,.gear-unlock-banner) {padding:5px; margin-top:5px; font-size:11px}
+  #finish-prize:not([hidden]) {margin-top:5px; padding:1px}
+  #finish-prize svg {height:32px}
+}
 #finish-prize b, #prizes-count {color:#ffca56}
 .finish-card {max-height:95vh; overflow-y:auto; overscroll-behavior:contain}
 #prize-collection {margin:auto; width:min(580px,95vw); max-height:94vh; padding:18px; border-radius:16px; font-size:13px}
@@ -122,7 +224,6 @@ body.editing-layout :is(#settings-modal, #home-lobby, #touch-controls, #btn-mobi
 }
 @media(max-height:355px) {
   .lobby-bottom-left {max-height:calc(100vh - 90px); overflow:auto}
-  .lobby-right-rail {top:62%; max-height:70vh}
   .layout-toolbar small {display:none}
 }
 @media(max-width:640px) and (orientation:portrait) {

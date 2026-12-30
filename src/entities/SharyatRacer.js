@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HIT_REACH } from '../game/JumpCue.js';
 import { batchModel } from '../assets/SurfaceDetail.js';
 import { animateAnimal, animalRig, groundContact, makeReins, updateReins } from './TeamMotion.js';
 
@@ -100,13 +101,20 @@ const RIVAL_PALETTES = [
     hornTip: '#ffd226',
     brassColor: '#f2bd2e',
   },
+  {
+    name: 'Raiba - Shera',
+    bullCoat: '#50423b', bullCoat2: '#eddfc9', horseCoat: '#46261e',
+    teamPrimary: '#923adc', teamSecondary: '#ffce47', vestColor: '#53258c',
+    cartWood: '#472b1c', cartRim: '#913ddd', cartHub: '#ffc341',
+    jhulColor: '#8839c7', hornTip: '#ffdd50', brassColor: '#ffc74d',
+  },
 ];
 
 const _dustFwd = new THREE.Vector3();
 const _dustRight = new THREE.Vector3();
 
 export class SharyatRacer {
-  constructor({ assets, mode = 'bailgada', laneIndex = 0, isPlayer = false, teamIndex = 0, loadout = null, customTeamName = null }) {
+  constructor({ assets, mode = 'bailgada', laneIndex = 0, isPlayer = false, teamIndex = 0, loadout = null, customTeamName = null, lightRivals = false }) {
     this.assets = assets;
     this.mode = mode;
     this.spec = RACE_MODES[mode] || RACE_MODES.bailgada;
@@ -152,6 +160,7 @@ export class SharyatRacer {
 
     // CAPS LOCK JUMP PHYSICS
     this.jumpY = 0;
+    this.jumpPitch = 0;
     this.jumpVel = 0;
     this.isAirborne = false;
     this.jumpCooldown = 0;
@@ -165,17 +174,18 @@ export class SharyatRacer {
     this.dustTimer = 0;
     this.nitroFxTimer = 0;
     this.aiTargetLane = 0;
-    this.aiBaseTalent = teamIndex === 1 ? 1.035 : teamIndex === 3 ? 1.015 : 0.975;
+    this.aiBaseTalent = teamIndex === 1 ? 1.035 : teamIndex === 3 ? 1.015 : teamIndex === 4 ? 1 : 0.975;
     this.aiBoostTimer = 1.2 + Math.random() * 2.0;
     this.aiLaneTimer = 1.8 + Math.random() * 2.4;
 
     this.root = new THREE.Group();
     this.root.name = isPlayer ? 'PlayerRacer' : `AIRacer_${teamIndex}`;
-    this._assembleRig();
+    this._assembleRig(lightRivals);
   }
 
-  _assembleRig() {
-    const model = key => this.assets.clone(this.isPlayer ? key : key + '_rival', true);
+  _assembleRig(lightRivals) {
+    const variant = this.isPlayer ? '' : lightRivals ? '_race_rival' : '_rival';
+    const model = key => this.assets.clone(key + variant, true);
     this.cart = model('chhakda_cart');
     this.cart.position.set(0, 0, -1.60);
     this.assets.tintMaterials(this.cart, {
@@ -233,6 +243,7 @@ export class SharyatRacer {
   }
 
   dispose() {
+    this.mobileShadows?.dispose();
     const mats = new Set();
     this.root.traverse(node => {
       if (!node.material) return;
@@ -256,6 +267,7 @@ export class SharyatRacer {
     this.nitroTimeLeft = 0;
 
     this.jumpY = 0;
+    this.jumpPitch = 0;
     this.jumpVel = 0;
     this.isAirborne = false;
     this.jumpCooldown = 0;
@@ -266,6 +278,7 @@ export class SharyatRacer {
     this.celebrating = false;
     this.setGulalCoating(false);
     this.syncTransformToTrack(track);
+    this._animateRig(0);
   }
 
   /**
@@ -276,7 +289,7 @@ export class SharyatRacer {
       this._gulalCache = [];
       const seen = new Set();
       this.root.traverse((ch) => {
-        if (ch.isMesh && ch !== this.contact && ch.material?.color && !seen.has(ch.material)) {
+        if (ch.isMesh && ch !== this.contact && !ch.isInstancedMesh && ch.material?.color && !seen.has(ch.material)) {
           seen.add(ch.material);
           this._gulalCache.push({
             mat: ch.material,
@@ -328,7 +341,7 @@ export class SharyatRacer {
     return true;
   }
 
-  update(dt, track, surface, input, raceState, raceTime, allRacers, particles, levelConfig, obstacles = [], onEvent = null) {
+  update(dt, track, surface, input, raceState, raceTime, allRacers, particles, levelConfig, obstacles = [], onEvent = null, drawPose = true) {
     const maxLat = track.halfWidth - 1.85;
     const lvCfg = levelConfig || {
       playerSpeedScale: 1.0,
@@ -359,7 +372,7 @@ export class SharyatRacer {
       if (this.finished) {
         throttle = 0.24;
       } else if (this.isPlayer) {
-        throttle = input.throttle;
+        throttle = input.brake ? 0 : input.throttle;
         steer = input.steer;
         wantBoost = input.boost;
       } else {
@@ -542,7 +555,7 @@ export class SharyatRacer {
       for (const obs of obstacles) {
         if (obs.resolvedBy.has(this)) continue;
         const dDist = Math.abs(this.distance - obs.raceDist);
-        if (dDist < 1.85 && Math.abs(this.lateral - obs.lateral) < obs.halfW + 0.72) {
+        if (dDist < HIT_REACH && Math.abs(this.lateral - obs.lateral) < obs.halfW + 0.72) {
           obs.resolvedBy.add(this);
           if (this.jumpY >= obs.height * 0.62) {
             // CLEAN LEAP OVER ROAD HOLE / STONES / LOG!
@@ -574,7 +587,9 @@ export class SharyatRacer {
     }
 
     this.syncTransformToTrack(track);
-    this._animateRig(dt);
+    // Physics, stride clocks and replay data are updated per substep.
+    // Solve the visible limb pose and ropes only once per display frame.
+    this._animateRig(dt, drawPose || (this.isPlayer && this.finished));
 
     // Emit Dust / Mud Plumes & Fiery NITRO Flames!
     if (particles && this.speed > 2.2) {
@@ -627,7 +642,8 @@ export class SharyatRacer {
 
     const steerYaw = THREE.MathUtils.clamp(-this.lateralVel * 0.032, -0.22, 0.22);
     // Natural upward pitch when leaping & gentle downward nose tilt before landing!
-    const jumpPitch = this.isAirborne ? THREE.MathUtils.clamp(-this.jumpVel * 0.032, -0.26, 0.20) : 0;
+    const jumpPitch = THREE.MathUtils.smoothstep(this.jumpY,0,.48) * THREE.MathUtils.clamp(-this.jumpVel * 0.032, -0.23, 0.17);
+    this.jumpPitch = jumpPitch;
     const stumbleRoll = this.stumbleTimer > 0 ? Math.sin(this.stumbleTimer * 48) * 0.09 : 0;
 
     this.root.rotation.order = 'YXZ';
@@ -640,35 +656,41 @@ export class SharyatRacer {
     this.contact.visible = this.contact.material.opacity > .01;
   }
 
-  _animateRig(dt) {
+  _animateRig(dt, drawPose = true) {
     const wheelSpin = (this.speed / 0.58) * dt;
     if (this.wheelL) this.wheelL.rotation.x += wheelSpin;
     if (this.wheelR) this.wheelR.rotation.x += wheelSpin;
 
     this.motionTime += dt;
-    this.cart.userData.blink?.(Math.max(0, 1 - Math.abs(this.motionTime % 4.38 - 3.8)*11));
-    animateAnimal(this.leftRig, this.speed, dt, this.motionTime, .1, this.isAirborne, this.celebrating);
-    animateAnimal(this.rightRig, this.speed, dt, this.motionTime, .19, this.isAirborne, this.celebrating);
+    if (drawPose) this.cart.userData.blink?.(Math.max(0, 1 - Math.abs(this.motionTime % 4.38 - 3.8)*11));
+    const turn = THREE.MathUtils.clamp(this.lateralVel/6, -1, 1);
+    animateAnimal(this.leftRig, this.speed, dt, this.motionTime, .1, this.isAirborne, this.celebrating, turn, this.jumpY, this.jumpVel, drawPose);
+    animateAnimal(this.rightRig, this.speed, dt, this.motionTime, .19, this.isAirborne, this.celebrating, turn, this.jumpY, this.jumpVel, drawPose);
+    if (!drawPose) return;
     this.gallopPhase = this.speed > .5 ? this.rightRig.cycle * Math.PI * 2 : this.motionTime * (this.celebrating ? 6.3 : 1.6);
 
     if (this.jockey) {
       if (this.jockeyBaseY === undefined) this.jockeyBaseY = this.jockey.position.y;
+      this.jockey.rotation.y = -.11*turn;
       if (this.celebrating) {
         // Joyous Gulal victory celebration jump & cheer sway!
         this.jockey.position.y = this.jockeyBaseY + Math.abs(Math.sin(this.gallopPhase * 1.15)) * 0.28;
         this.jockey.rotation.x = -0.14 + Math.sin(this.gallopPhase * 1.4) * 0.12;
         this.jockey.rotation.z = Math.sin(this.gallopPhase * 0.9) * 0.16;
       } else {
-        this.jockey.position.y = this.jockeyBaseY;
+        const tuck = THREE.MathUtils.smoothstep(this.jumpY, 0, .65);
+        const strideLoad = (.5+.5*Math.cos(this.gallopPhase*2))*Math.min(1,this.speed/12);
+        this.jockey.position.y = this.jockeyBaseY - .026*strideLoad - .046*tuck;
         const lean =
           THREE.MathUtils.clamp(this.speed * 0.009, 0, 0.18) +
           (this.nitroActive ? 0.11 : this.boosting ? 0.06 : 0) +
-          (this.isAirborne ? 0.18 : 0);
-        const bob = this.speed > 1 && !this.isAirborne ? Math.sin(this.gallopPhase * 2) * 0.045 : Math.sin(this.gallopPhase) * 0.018;
+          tuck*(.11+this.jumpVel*.008);
+        const bob = Math.sin(this.gallopPhase * 2)*.038*Math.min(1,this.speed/7)*(1-tuck) + Math.sin(this.motionTime*1.73)*.012;
         this.jockey.rotation.x = lean + bob;
         this.jockey.rotation.z = THREE.MathUtils.clamp(-this.lateralVel * 0.035, -0.20, 0.20);
       }
     }
     updateReins(this);
+    this.mobileShadows?.update();
   }
 }

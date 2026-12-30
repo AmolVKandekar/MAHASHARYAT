@@ -6,6 +6,7 @@
  *  - Rotates across 4 authentic Maharashtra Seasons: Summer, Monsoon Rainy, Misty Winter, Festival Sunset!
  */
 
+import { FIVE_JODI_LEVELS } from './Grid.js';
 import { prizePlaces } from './Prizes.js';
 import { PLAYGROUNDS } from '../tracks/PlaygroundConfigs.js';
 import { INVENTORY_ITEMS } from './InventorySystem.js';
@@ -265,8 +266,8 @@ export function getLevelConfig(level, presetId = 'normal', seasonOverride = 'aut
   const aiFinalSurge = 1.03 + progress * 0.11;
   const staminaDrainMult = (0.96 + progress * 0.36) * preset.staminaMult;
 
-  const rivalCount = lv >= 21 ? 3 : 2;
-  const crowdMultiplier = 1.05 + Math.min(0.65, progress * 0.65);
+  const rivalCount = FIVE_JODI_LEVELS.includes(lv) ? 4 : lv >= 21 ? 3 : 2;
+  const crowdMultiplier = 1.5 + progress * .66 + (rivalCount === 4 ? .25 : 0);
   const difficultyRating = Math.min(100, Math.round((10 + lv * 0.9) * preset.aiMult));
   const coinReward = 120 + lv * 25;
 

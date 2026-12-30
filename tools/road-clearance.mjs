@@ -1,14 +1,15 @@
 // Audit a cross-section of the driving surface without a browser or model loads.
 // Run with node tools/road-clearance.mjs. Units are metres.
+import { getGridLanes } from '../src/game/Grid.js';
 import { PlaygroundBuilder } from '../src/tracks/PlaygroundBuilder.js';
 import { applySeasonToPlayground, getLevelConfig } from '../src/game/LevelSystem.js';
 
 // Match the two inner vertices of _buildTrackRibbon. Revisit if the road changes.
 const roadOffset = 0.045;
-const offsets = [-4.6, -1.6, 0, 1.6, 4.6];
 const tolerance = 0.01;
 
-function measure(track, geometry) {
+function measure(track, geometry, rivals) {
+  const offsets = new Set([-4.6, -1.6, 0, 1.6, 4.6, ...getGridLanes(rivals)]);
   const vertices = geometry.attributes.position;
   const { width, widthSegments: n, heightSegments } = geometry.parameters;
   if (!n || n !== heightSegments) throw Error('Expected a square terrain grid');
@@ -56,13 +57,13 @@ function inspect(level, isMobile) {
   let result;
   builder._buildTrackRibbon = (_, track, lanes, group) => {
     const mesh = group.children[0];
-    result = measure(track, mesh.geometry);
+    result = measure(track, mesh.geometry, lanes - 1);
     mesh.geometry.dispose();
     mesh.material.dispose();
     throw done;
   };
   try {
-    builder.build(config, {}, { level, isMobile, numLanes: lv.rivalCount + 1 });
+    builder.build(config, {}, { level, isMobile, fastGround:isMobile, numLanes: lv.rivalCount + 1 });
   } catch (err) {
     if (err !== done) throw err;
   }
@@ -76,6 +77,6 @@ for (const isMobile of [false, true]) {
     samples: total('samples'), hits: total('hits'), affectedLevels: rows.filter(r => r.hits).length,
     centerAffectedLevels: rows.filter(r => r.centerHits).length,
   });
-  console.table(rows.filter(r => r.hits || [1, 28, 29].includes(r.level)));
+  console.table(rows.filter(r => r.hits || [1, 5, 19, 28, 29].includes(r.level)));
   if (process.argv.includes('--strict') && total('hits')) process.exitCode = 1;
 }

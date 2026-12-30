@@ -13,42 +13,55 @@ export function animalRig(model, horse) {
       a: lower.position.length(), b: hoof.position.length(),
       topAngle: Math.atan2(lower.position.z, -lower.position.y),
       bottomAngle: Math.atan2(hoof.position.z, -hoof.position.y),
+      walkPhase: [0, .5, .25, .75][i],
       phase: (horse ? [0,.128,.49,.648] : [0,.175,.515,.709])[i],
     };
   });
-  return { model, horse, legs, head:model.getObjectByName('Head_Pivot'),
+  return { model, horse, legs, torso:model.getObjectByName('Body_Torso'), head:model.getObjectByName('Head_Pivot'),
     tail:model.getObjectByName('Tail_Pivot'), cycle:0, bit:new THREE.Vector3() };
 }
 
-export function animateAnimal(rig, speed, dt, time, offset, airborne, celebrating) {
+export function animateAnimal(rig, speed, dt, time, offset, airborne, celebrating, turn = 0, jump = 0, vertical = 0, drawPose = true) {
   const { horse, model, legs, head, tail } = rig;
-  model.userData.blink?.(Math.max(0, 1 - Math.abs((time + offset * 21) % 5.45 - 1.38)*9));
-  const movement = smoothstep(speed, .1, 3);
-  const stride = (horse ? 2.2 : 1.96) + speed * (horse ? .242 : .226);
+  const movement = smoothstep(speed, .02, .98);
+  const gallop = smoothstep(speed, 2.2, 8);
+  const stride = THREE.MathUtils.lerp(1.38 + speed*.23,
+    (horse ? 2.2 : 1.96) + speed * (horse ? .242 : .226), gallop);
   rig.cycle = (rig.cycle + speed * dt / stride) % 1;
+  if (!drawPose) return;
+  model.userData.blink?.(Math.max(0, 1 - Math.abs((time + offset * 21) % 5.45 - 1.38)*9));
   const cycle = rig.cycle + offset;
   const swing = Math.sin(cycle*TAU);
   const idle = Math.sin(time*1.9 + offset*17);
   const run = clamp(speed/15, 0, 1);
-  const shift = airborne ? 0 : -movement * (.064 + run*.035 + swing*.043);
+  const tuck = airborne ? smoothstep(jump, 0, .52) : 0;
+  const shift = -movement*(1-tuck)*(.062+run*.034+swing*.038);
   model.position.y = shift;
-  head.rotation.x = idle*.041 + movement*(.052 + swing*.098) - (airborne ? .13 : 0);
-  head.rotation.y = Math.sin(time*1.28+offset*24)*.038*(1-run);
+  // The rib cage expands at rest and rolls into a turn as the hooves alternate.
+  if (rig.torso) {
+    rig.torso.scale.x = 1 + idle*.009*(1-run);
+    rig.torso.rotation.z = turn*.041 + swing*.014*movement;
+    rig.torso.rotation.x = .018*Math.cos(cycle*TAU)*run;
+  }
+  head.rotation.x = idle*.042 + movement*(.042 + swing*.084) - tuck*(.12+vertical*.009);
+  head.rotation.y = Math.sin(time*1.28+offset*24)*.052*(1-run) - turn*.135;
+  head.rotation.z = .024*swing*movement + turn*.047;
   tail.rotation.x = .12 + run*.54 + .088*Math.cos(cycle*TAU*2);
-  tail.rotation.z = .16*Math.sin(time*3.9+offset*12);
+  tail.rotation.z = .18*Math.sin(time*3.9+offset*12) - turn*.16;
   for (const leg of legs) {
     const { upper, lower, hoof, front, a, b } = leg;
     // The planted interval sweeps back by exactly the distance travelled.
-    const reach = Math.min(.44,.205+speed*.0125);
+    const reach = THREE.MathUtils.lerp(.375, Math.min(.44,.22+speed*.0125), gallop);
     const stance = 2*reach/stride;
-    const t = (cycle + leg.phase) % 1;
+    const t = (cycle + THREE.MathUtils.lerp(leg.walkPhase,leg.phase,gallop)) % 1;
     const flight = clamp((t-stance)/(1-stance),0,1);
     const swingLift = Math.sin(flight*Math.PI);
     let z = movement * (t < stance ? reach - t*stride : -reach*Math.cos(flight*Math.PI));
     let lift = swingLift*swingLift*movement*(.128+run*(front ? .32 : .28));
     if (airborne) {
-      z = front ? .20 : -.36;
-      lift = front ? .48 : .275;
+      const descent = smoothstep(-vertical,0,7.5);
+      z = THREE.MathUtils.lerp(z,front ? .19+.21*descent : -.32+.29*descent, tuck);
+      lift = THREE.MathUtils.lerp(lift,front ? .47-.31*descent : .29+.052*descent,tuck);
     } else if (celebrating && front) {
       lift += .18*Math.max(0, Math.sin(time*7.2 + TAU*leg.phase*3));
       z += lift*.62;
@@ -117,6 +130,11 @@ export function makeReins() {
 }
 
 const hand = new THREE.Vector3();
+const reinCurve = Array.from({length:17}, (_,j) => Math.sin(Math.PI*j/16));
+const reinWobble = Array.from({length:17}, (_,j) => .018*Math.sin(TAU*j/16));
+const reinCross = Array.from({length:6}, (_,k) => ({
+  x:.0055*Math.cos(k*TAU/6), y:.006*Math.sin(k*TAU/6),
+}));
 export function updateReins(racer) {
   const { grip, jockey, cart, reins, leftRig, rightRig } = racer;
   if (!grip) return;
@@ -127,13 +145,12 @@ export function updateReins(racer) {
     const sign=side===0?1:-1;
     for (let j=0;j<=16;j++) {
       const t=j/16;
-      const curve=Math.sin(Math.PI*t);
-      const x=hand.x+(bit.x-hand.x)*t + sign*(.29*curve+.018*Math.sin(t*TAU));
+      const curve=reinCurve[j];
+      const x=hand.x+(bit.x-hand.x)*t + sign*(.29*curve+reinWobble[j]);
       const y=hand.y+(bit.y-hand.y)*t - (.092-racer.speed*.0021)*curve;
       const z=hand.z+(bit.z-hand.z)*t;
       for (let k=0;k<6;k++) {
-        const angle=k*TAU/6;
-        pos.setXYZ((side*17+j)*6+k,x+.0055*Math.cos(angle),y+.006*Math.sin(angle),z);
+        pos.setXYZ((side*17+j)*6+k,x+reinCross[k].x,y+reinCross[k].y,z);
       }
     }
   }

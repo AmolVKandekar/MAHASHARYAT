@@ -1,6 +1,6 @@
 {
   "name": "mahasharyat",
-  "version": "1.1.0",
+  "version": "1.3.0",
   "private": true,
   "description": "MAHASHARYAT — Pure-offline Maharashtra Bailgada & Ghoda-Bail Sharyat 3D racing game for Android, Windows, and Web featuring 10 playgrounds, 100 levels, slow-motion photo finishes, and Marathi commentary",
   "repository": {
@@ -13,6 +13,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "node tools/check-podium.mjs && node tools/check-racing.mjs && node tools/road-clearance.mjs --strict",
+    "check:release": "node tools/check-release.mjs",
+    "check:ui": "node tools/check-ui.mjs",
+    "check:fps": "node tools/check-fps.mjs",
     "blender:assets": "node blender/run_blender.mjs",
     "android:sync": "vite build && npx cap sync android",
     "android:open": "npx cap open android"
@@ -24,6 +27,7 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
+    "playwright-core": "1.56.1",
     "vite": "^6.0.0"
   }
 }

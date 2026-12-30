@@ -4,7 +4,7 @@
   "webDir": "dist",
   "bundledWebRuntime": false,
   "android": {
-    "backgroundColor": "#090b10",
+    "backgroundColor": "#000000",
     "allowMixedContent": false,
     "captureInput": true,
     "webContentsDebuggingEnabled": false

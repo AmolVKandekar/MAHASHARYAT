@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { createFarmer } from '../entities/FarmerMotion.js';
+import { detailEarth } from '../assets/Earth.js';
+import { createSkyDomeMaterial } from '../assets/ProceduralTextures.js';
+import { batchModel } from '../assets/SurfaceDetail.js';
 import { createPickupTruck } from '../entities/PickupTruck.js';
 import { animalRig, animateAnimal } from '../entities/TeamMotion.js';
 
@@ -120,7 +124,10 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
 
   // Save/set warm lush daytime countryside atmosphere
   scene.background = new THREE.Color(0x9ec8e8);
-  scene.fog = new THREE.FogExp2(0xc7d8c9, 0.0048);
+  scene.fog = new THREE.FogExp2(0xdbe1d6, 0.0108);
+  const sky = track(createSkyDomeMaterial(0x407abc, 0xf1dcc2, 0x7e9273,
+    { sunPos:[42,62,34], sunColor:0xffefc2 }));
+  group.add(new THREE.Mesh(track(new THREE.SphereGeometry(800,32,18)), sky));
 
   const hemi = new THREE.HemisphereLight(0xdff2ff, 0x5d6e3f, 1.05);
   const sun = new THREE.DirectionalLight(0xfff1d0, 2.2);
@@ -152,12 +159,14 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
   const grassTex = track(makeMottledTexture('#5e7c38', '#4b6b2b', '#779647', 16));
   const soilTex = track(makeMottledTexture('#a4633a', '#8c4c27', '#bb7d52', 6));
   const groundMat = track(new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.96, metalness: 0.02 }));
+  detailEarth(groundMat);
   const ground = new THREE.Mesh(track(new THREE.PlaneGeometry(240, 240)), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   group.add(ground);
 
   const yardMat = track(new THREE.MeshStandardMaterial({ map: soilTex, roughness: 0.94, metalness: 0.02 }));
+  detailEarth(yardMat);
   const yard = new THREE.Mesh(track(new THREE.CircleGeometry(21.5, 40)), yardMat);
   yard.rotation.x = -Math.PI / 2;
   yard.position.y = 0.02;
@@ -171,15 +180,29 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
   lane.receiveShadow = true;
   group.add(lane);
 
-  // Gentle Distant Sahyadri Green Hills Ring
-  const hillMat = mat(0x4b6a3c, 0.96);
-  for (let i = 0; i < 16; i++) {
-    const ang = (i / 16) * Math.PI * 2;
-    const r = 82 + (i % 3) * 14;
-    const hill = new THREE.Mesh(track(new THREE.ConeGeometry(28 + (i % 4) * 6, 16 + (i % 3) * 10, 10)), hillMat);
-    hill.position.set(Math.cos(ang) * r, 5.5, Math.sin(ang) * r);
-    hill.scale.set(1.4, 0.8, 1.1);
-    group.add(hill);
+  // Layered ridges with a broken basalt escarpment and hazy distant peaks.
+  for (let k=0;k<3;k++) {
+    const ridge = track(new THREE.BufferGeometry());
+    const vertices = [], colors = [], faces = [];
+    for (let i=0;i<=224;i++) {
+      const angle = i*Math.PI/112;
+      const a = angle + k*2.17;
+      const r = 67+36*k+7*Math.sin(4*a);
+      const h = 11+10*k + 4*Math.sin(a*5)+3*Math.sin(a*9)+Math.sin(21*a)+.48*Math.sin(47*a);
+      for (const [j,dr,y] of [[0,-20,-1],[1,-2,h*.7],[2,0,h],[3,12,h*.95]]) {
+        vertices.push(Math.cos(angle)*(r+dr),y,Math.sin(angle)*(r+dr));
+        const color = new THREE.Color([0x50663c,0x68793e,0x695944,0x7c864b][j]);
+        color.multiplyScalar(.78+.15*Math.sin(a*11)+.08*Math.cos(23*a));
+        colors.push(color.r,color.g,color.b);
+        const t=4*i+j;
+        if (i<224 && j<3) faces.push(t,t+4,t+1,t+4,t+5,t+1);
+      }
+    }
+    ridge.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    ridge.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    ridge.setIndex(faces);
+    ridge.computeVertexNormals();
+    group.add(new THREE.Mesh(ridge,track(new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))));
   }
 
   // 2. Traditional Maharashtra Farmhouse (Wada / घर) with Veranda (Osari) & Tulsi Vrindavan
@@ -520,24 +543,11 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
   } catch {}
 
   // 5. Same Farmer / Rider Character (controllable avatar!)
-  const farmerSrc = assets.clone('chhakda_cart', true);
-  assets.tintMaterials(farmerSrc, {
-    Jockey_Accent: loadout?.visuals?.pheta || '#ff6600',
-    Jockey_Vest: loadout?.visuals?.vest || '#b81818',
-  });
-  const farmer = new THREE.Group();
-  farmer.name = 'FarmFarmerAvatar';
-  const jPivot = farmerSrc.getObjectByName('Jockey_Pivot');
-  if (jPivot) {
-    jPivot.parent.remove(jPivot);
-    jPivot.position.set(0, 0, 0);
-    jPivot.rotation.set(0, 0, 0);
-    farmer.add(jPivot);
-  }
-  groundObject(farmer, 0);
-  farmer.position.set(0, farmer.position.y, 6.2);
+  const walker = createFarmer(assets, loadout?.visuals?.pheta || '#ff6600', loadout?.visuals?.vest || '#b81818');
+  const farmer = walker.root;
+  farmer.position.set(0, .025, 6.2);
   farmer.rotation.y = Math.PI;
-  const farmerBaseY = farmer.position.y;
+  const velocity = new THREE.Vector2();
   group.add(farmer);
 
   // 6. Diverse Living Farm Animals!
@@ -545,6 +555,7 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
   const spawnAnimal = ({ key, name, kind, x, z, yaw, scale = 1.0, colors = {}, wanderRadius = 7.5 }) => {
     const model = assets.clone(key, true);
     assets.tintMaterials(model, colors);
+    batchModel(model, kind === 'horse' || kind === 'bull');
     model.scale.setScalar(scale);
     model.position.set(x, 0, z);
     model.rotation.y = yaw;
@@ -615,6 +626,23 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
     wanderRadius: 8.5,
   });
 
+  // A single instanced shadow pass anchors even moving animals with sun shadows off.
+  const shade = new Uint8Array(64*64*4);
+  for (let i=0;i<4096;i++) {
+    const d = ((i%64-31.5)**2 + (Math.floor(i/64)-31.5)**2) / 1024;
+    shade.set([255,255,255,Math.round(172*Math.max(0,1-d)**2)],i*4);
+  }
+  const shadeMap = track(new THREE.DataTexture(shade,64,64));
+  shadeMap.magFilter = THREE.LinearFilter;
+  shadeMap.needsUpdate = true;
+  const shadowTargets = [[farmer,1.22,1.48], ...animals.map(a => [a.model,1.95*a.model.scale.x,3.25*a.model.scale.x]),
+    [manger,6.7,3.1], [trough,5.7,3.1], [pickup.root,4.4,9], [parkedCart,3.6,5.3], [house,18,14], [gotha,22,13]];
+  const contacts = track(new THREE.InstancedMesh(track(new THREE.PlaneGeometry().rotateX(-Math.PI/2)),
+    track(new THREE.MeshBasicMaterial({map:shadeMap,color:0x29190e, transparent:true,depthWrite:false})),shadowTargets.length));
+  const stamp = new THREE.Object3D();
+  contacts.frustumCulled = false;
+  group.add(contacts);
+
   // Lightweight obstacle boxes so farmer & animals walk cleanly around structures!
   const obstacles = [
     { minX: waterPos.x - 2.4, maxX: waterPos.x + 2.4, minZ: waterPos.z - 1.35, maxZ: waterPos.z + 1.35 },
@@ -640,13 +668,7 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
   }
 
   // Track farm happiness / bond & fodder level!
-  const stats = {
-    bond: 60,
-    feedLevel: 0.72,
-    waterLevel: 0.78,
-    fedCount: 0,
-    playCount: 0,
-  };
+  const stats = profile.farm;
   let actionAnimTimer = 0;
 
   function spawnJoyFX(pos, colorHex, count = 12) {
@@ -691,7 +713,6 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
     if (id === 'feed') {
       stats.feedLevel = 1.0;
       stats.bond = Math.min(100, stats.bond + 6);
-      stats.fedCount += 1;
       actionAnimTimer = 1.1;
       // Call animals eagerly toward the feeding manger!
       animals.forEach((a, i) => {
@@ -724,11 +745,11 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
         targetAnimal.state = 'play';
         targetAnimal.joyTimer = 3.2;
         targetAnimal.timer = 3.2;
-        stats.bond = Math.min(100, stats.bond + 8);
-        stats.playCount += 1;
+        const gained = Math.min(8, 100 - stats.bond);
+        stats.bond += gained;
         actionAnimTimer = 1.0;
         spawnJoyFX(targetAnimal.model.position, 0xff4fa3, 18);
-        return { id: 'play', msg: `🎉 Playing with ${targetAnimal.name}! Bond +8!` };
+        return { id: 'play', msg: `🎉 Playing with ${targetAnimal.name}! Bond ${gained ? '+' + gained : '100%'}!` };
       }
     }
     if (id === 'race') {
@@ -776,25 +797,22 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
         bd.wingR.rotation.z = -flap;
       }
 
-      // Move our farmer avatar across the open-world homestead!
-      const moveX = input.moveX || 0;
-      const moveZ = input.moveZ || 0;
-      const moving = Math.hypot(moveX, moveZ) > 0.12;
-      if (moving) {
-        const len = Math.max(1, Math.hypot(moveX, moveZ));
-        const speed = input.run ? 8.2 : 5.4;
-        farmer.position.x = clamp(farmer.position.x + (moveX / len) * speed * dt, -23.5, 23.5);
-        farmer.position.z = clamp(farmer.position.z + (moveZ / len) * speed * dt, -21.0, 20.5);
-        resolveCollisions(farmer.position, 0.5);
-        const goalYaw = Math.atan2(moveX, moveZ);
-        let diff = goalYaw - farmer.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        farmer.rotation.y += diff * Math.min(1, dt * 10);
-        farmer.position.y = farmerBaseY + Math.abs(Math.sin(elapsed * 10.5)) * 0.08;
-      } else {
-        farmer.position.y = farmerBaseY + (actionAnimTimer > 0 ? Math.abs(Math.sin(elapsed * 12)) * 0.1 : 0);
+      sky.uniforms.uTime.value = elapsed;
+      const x = input.moveX || 0, z = input.moveZ || 0;
+      const scale = (input.run ? 5.2 : 2.65) / Math.max(1, Math.hypot(x,z));
+      const ease = 1 - Math.exp(-dt * (x || z ? 12 : 19));
+      velocity.x += (x * scale - velocity.x) * ease;
+      velocity.y += (z * scale - velocity.y) * ease;
+      const startX = farmer.position.x, startZ = farmer.position.z;
+      farmer.position.x = clamp(startX + velocity.x * dt, -23.5, 23.5);
+      farmer.position.z = clamp(startZ + velocity.y * dt, -21, 20.5);
+      resolveCollisions(farmer.position, .5);
+      const distance = Math.hypot(farmer.position.x-startX, farmer.position.z-startZ);
+      if (velocity.lengthSq() > .02) {
+        const angle = Math.atan2(velocity.x, velocity.y) - farmer.rotation.y;
+        farmer.rotation.y += Math.atan2(Math.sin(angle),Math.cos(angle)) * (1-Math.exp(-dt*14));
       }
+      walker.update(dt, distance, Math.min(1,actionAnimTimer*3));
       if (actionAnimTimer > 0) actionAnimTimer = Math.max(0, actionAnimTimer - dt);
 
       // Update roaming / grazing / playing farm animals!
@@ -839,16 +857,32 @@ export function buildFarmWorld(assets, scene, { loadout, profile, particles }) {
         }
         const celebrating = a.state === 'play' || a.joyTimer > 0.5;
         animateAnimal(a.rig, speed, dt, elapsed, a.phase, false, celebrating);
+        a.model.position.y = .025 + a.model.position.y*a.model.scale.y;
       }
+      for (let i=0;i<shadowTargets.length;i++) {
+        const [target,w,h] = shadowTargets[i];
+        stamp.position.set(target.position.x-.13, .033, target.position.z-.09);
+        stamp.rotation.y = target.rotation.y;
+        stamp.scale.set(w,1,h);
+        stamp.updateMatrix();
+        contacts.setMatrixAt(i,stamp.matrix);
+      }
+      contacts.instanceMatrix.needsUpdate = true;
     },
     dispose() {
       pickup.dispose();
       for (const d of disposables) d.dispose?.();
-      for (const a of animals) {
-        const mats = new Set();
-        a.model.traverse((ch) => { if (ch.isMesh && ch.material) mats.add(ch.material); });
-        mats.forEach((m) => m.dispose?.());
+      sun.shadow.dispose();
+      const mats = new Set();
+      // The people, parked cart and animals own their tinted copies.
+      // Scenery shares materials with the race and stays cached.
+      for (const root of [farmer, parkedCart, ...animals.map(a => a.model)]) {
+        root.traverse(ch => {
+          if (ch.userData.batched) ch.geometry.dispose();
+          if (ch.isMesh && ch.material) mats.add(ch.material);
+        });
       }
+      mats.forEach(m => m.dispose());
       if (group.parent) group.parent.remove(group);
     },
   };

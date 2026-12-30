@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as THREE from 'three';
 import { AssetManager } from '../src/assets/AssetManager.js';
+import { createFarmer } from '../src/entities/FarmerMotion.js';
+import { batchRival } from '../src/entities/RivalBatch.js';
+import { FIVE_JODI_LEVELS, getGridLanes, MAX_TEAMS } from '../src/game/Grid.js';
+import { mobileShadows } from '../src/entities/TeamShadows.js';
 import { FinishReplay } from '../src/game/FinishReplay.js';
 import { SharyatRacer } from '../src/entities/SharyatRacer.js';
 import { PlaygroundBuilder } from '../src/tracks/PlaygroundBuilder.js';
@@ -15,7 +19,7 @@ globalThis.document = { createElement: () => ({
 }) };
 const assets = new AssetManager();
 const models=['chhakda_cart','khillar_bull','marwari_horse'];
-await Promise.all(models.flatMap(m=>[m,m+'_rival']).map(async key=>{
+await Promise.all(models.flatMap(m=>[m,m+'_rival',m+'_race_rival']).concat('farmer').map(async key=>{
   const path=new URL('../public/models/'+key+'.glb', import.meta.url);
   const bytes = await readFile(path);
   const {scene} = await assets.loader.parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
@@ -26,17 +30,45 @@ await Promise.all(models.flatMap(m=>[m,m+'_rival']).map(async key=>{
     assert.ok(o.geometry.attributes.color, key+' missing baked shading');
     materials.add(o.material.name);
   }});
+  if (key.endsWith('_race_rival')) return;
   for (const term of ['Iris','Pupil','Eye_Highlight',...(key==='chhakda_cart'?['Nail']:[])]) {
     assert.ok([...materials].some(m=>m.includes(term)),key+' missing '+term);
   }
 }));
+const farmer = createFarmer(assets,0xdd6600,0xffffee);
+const palm = new THREE.Vector3();
+for (const pace of [0,1.5,4.8,0]) {
+  for (let frame=0;frame<90;frame++) {
+    farmer.update(1/60,pace/60,pace===0 ? 1 : 0,pace===1.5);
+    farmer.hand.getWorldPosition(palm);
+    assert.ok(palm.toArray().every(Number.isFinite));
+    assert.ok(farmer.root.getObjectByName('Walk_Ankle_L').rotation.toArray().slice(0,3).every(Number.isFinite));
+  }
+}
 const teams = ['bailgada','ghodabail'].flatMap(mode => [true,false].map(isPlayer =>
   new SharyatRacer({assets,mode,isPlayer,teamIndex:isPlayer ? 0 : 1})));
+const five = [teams[0],...Array.from({length:4},(_,i)=>new SharyatRacer({
+  assets, mode:'bailgada',isPlayer:false,teamIndex:i+1,lightRivals:true
+}))];
+assert.equal(new Set(five.map(r=>r.team.name)).size,MAX_TEAMS);
+for (const rival of five.slice(1)) {
+  const mesh = batchRival(rival.root);
+  assert.ok(mesh?.geometry.attributes.jointId,'Missing rigid team batch');
+  assert.equal(mesh.geometry.attributes.position.count,mesh.geometry.attributes.jointId.count);
+  const shader = {uniforms:{},vertexShader:''};
+  mesh.material.onBeforeCompile(shader);
+  rival.root.updateMatrixWorld(true);
+  mesh.onBeforeRender();
+  const poses = shader.uniforms.teamParts.value;
+  assert.ok(poses.length>=30 && poses.every(m=>m.elements.every(Number.isFinite)));
+  assert.ok(mesh.geometry.attributes.jointId.array.every(i=>i<poses.length));
+}
+const fiveTracks = new Set();
 const builder = Object.create(PlaygroundBuilder.prototype);
 builder.groundDetail = {map:null};
 // Run the actual layout, road and hazard code without creating cosmetic assets.
 for (const key of Object.getOwnPropertyNames(PlaygroundBuilder.prototype)) {
-  if ((key.startsWith('_build') || key.startsWith('_place')) && key!=='_buildJumpHurdles') builder[key]=()=>({});
+  if ((key.startsWith('_build') || key.startsWith('_place')) && !['_buildJumpHurdles','_buildCloudSea'].includes(key)) builder[key]=()=>({});
 }
 builder._buildTerrain=()=>({terrainMesh:new THREE.Group()});
 builder._buildAtmosphere=()=>({lights:{sun:{shadow:{dispose(){}}}}});
@@ -46,9 +78,33 @@ const toes = new THREE.Vector3();
 for(let level=1;level<=100;level++) {
   const cfg=getLevelConfig(level);
   const config=applySeasonToPlayground(cfg.playground,cfg.season);
+  assert.equal(cfg.rivalCount,FIVE_JODI_LEVELS.includes(level) ? 4 : level>=21?3:2);
+  const grid = getGridLanes(cfg.rivalCount);
+  assert.equal(grid.length,cfg.rivalCount+1);
+  for (let i=0;i<grid.length;i++) {
+    assert.ok(Math.abs(grid[i])<=config.layout.halfWidth-1.85);
+    for (const earlier of grid.slice(0,i)) assert.ok(Math.abs(earlier-grid[i])>=2.55);
+  }
+  if (grid.length===5) fiveTracks.add(config.id);
+  if (level===1) {
+    const shadow = mobileShadows(teams[0],config);
+    shadow.update();
+    const mesh = teams[0].root.children.at(-1);
+    assert.ok(mesh.isInstancedMesh && mesh.count >= 18 && mesh.instanceMatrix.array.every(Number.isFinite));
+    mesh.removeFromParent();
+    shadow.dispose();
+  }
   let expected;
   for (const [natureDensity,isMobile] of [['high',false],['medium',true],['low',true]]) {
-    const pg=builder.build(config,world,{level,natureDensity,isMobile});
+    const pg=builder.build(config,world,{level,natureDensity,isMobile,fastGround:natureDensity!=='high',numLanes:grid.length});
+    if (config.props.cloudSea) {
+      const cloud = pg.group.children.find(m=>m.isInstancedMesh && m.count===42);
+      assert.ok(cloud,'Missing cloud layer');
+      const before=cloud.instanceMatrix.array[12];
+      pg.update(1,1/60);
+      assert.ok(cloud.instanceMatrix.array.every(Number.isFinite));
+      assert.notEqual(cloud.instanceMatrix.array[12],before);
+    }
     const lanes=pg.obstacles.map(o=>[o.lateral,o.type,o.raceDist,o.halfW,o.height]);
     if (expected) assert.deepEqual(lanes,expected,'Layout changed on level '+level);
     expected=lanes;
@@ -74,6 +130,26 @@ for(let level=1;level<=100;level++) {
           }
         }
         assert.ok(racer.distance>20 && (!racer.isPlayer || !racer.isAirborne) && racer.speed>0);
+      }
+    }
+    if (natureDensity==='high' && grid.length===5) {
+      // Walk the ring buffer past capacity with five distinct positions.
+      // A four-cart stride would overwrite the first team on every new frame.
+      const replay = new FinishReplay();
+      for (let i=0;i<five.length;i++) five[i].reset(pg.track,grid[i]);
+      for (let n=1; n<=300; n++) {
+        five.forEach((r,i)=>{ r.distance=pg.track.raceLength-(300-n)*.35-i*2; r.speed=21; });
+        replay.record(five,n/60);
+      }
+      five[0].finishTime=5;
+      assert.ok(replay.start(five[0],five.length));
+      for (const p of [0,.3,.7,1]) {
+        replay.seek(five,pg.track,p);
+        five.forEach((r,i)=>{
+          assert.ok(Math.abs(five[0].distance-r.distance-2*i)<1e-6);
+          assert.equal(r.lateral,grid[i]);
+          assert.ok(r.root.position.toArray().every(Number.isFinite));
+        });
       }
     }
     if (level<=10 && natureDensity==='high') {
@@ -109,5 +185,8 @@ for(let level=1;level<=100;level++) {
     pg.dispose();
   }
 }
+assert.equal(fiveTracks.size,10);
+console.log('Passed five-jodi grids and replays on '+FIVE_JODI_LEVELS.length+' levels across all ten grounds.');
+five.slice(1).forEach(t=>t.dispose());
 teams.forEach(t=>t.dispose());
 console.log('Passed 100 levels, 300 course layouts and 400 four-second motion checks and 10 slow-motion finishes with exact line holds.');

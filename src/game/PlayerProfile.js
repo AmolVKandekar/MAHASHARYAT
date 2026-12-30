@@ -42,6 +42,17 @@ export const ACHIEVEMENTS = [
 
 const PROFILE_STORAGE_KEY = 'sharyat3d_profile_v3';
 
+// Only time spent in the farm consumes feed and water.
+export function farmCare(saved) {
+  const read = (key, fallback, min, max) =>
+    Number.isFinite(saved?.[key]) ? Math.max(min, Math.min(max, saved[key])) : fallback;
+  return {
+    bond: Math.round(read('bond', 60, 0, 100)),
+    feedLevel: read('feedLevel', .72, .2, 1),
+    waterLevel: read('waterLevel', .78, .2, 1),
+  };
+}
+
 export class PlayerProfile {
   constructor() {
     this.playerName = 'Sharyat Rider';
@@ -49,6 +60,7 @@ export class PlayerProfile {
     this.district = MAHARASHTRA_DISTRICTS[0];
     this.avatar = '🚩';
     this.phetaId = 'bhagwa';
+    this.farm = farmCare();
 
     this.stats = {
       racesPlayed: 0,
@@ -78,6 +90,7 @@ export class PlayerProfile {
       if (d.district) this.district = d.district;
       if (d.avatar) this.avatar = d.avatar;
       if (d.phetaId) this.phetaId = d.phetaId;
+      this.farm = farmCare(d.farm);
       if (d.stats && typeof d.stats === 'object') {
         this.stats = { ...this.stats, ...d.stats, bestMapTimes: { ...(d.stats.bestMapTimes || {}) } };
       }
@@ -97,6 +110,7 @@ export class PlayerProfile {
           avatar: this.avatar,
           phetaId: this.phetaId,
           stats: this.stats,
+          farm: this.farm,
         })
       );
     } catch {
@@ -120,8 +134,8 @@ export class PlayerProfile {
   }
 
   recordJump(cleanHurdle = false) {
-    this.stats.totalJumps += 1;
     if (cleanHurdle) this.stats.cleanHurdles += 1;
+    else this.stats.totalJumps += 1;
   }
 
   recordNitro() {
@@ -147,6 +161,7 @@ export class PlayerProfile {
   }
 
   resetStats() {
+    this.farm = farmCare();
     this.stats = {
       racesPlayed: 0,
       wins: 0,

@@ -10,6 +10,13 @@ npm-debug.log*
 *.jks
 *.keystore
 *.p12
+*.pfx
+*.key
+*.apks
+key.properties
+/release/
+*.idsig
+*.blend[0-9]
 *.pem
 android/local.properties
 android/key.properties

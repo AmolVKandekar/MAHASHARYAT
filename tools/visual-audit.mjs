@@ -206,8 +206,8 @@ const server = await createServer({
       if (!id.endsWith('/src/main.js')) return;
       const updated = code.replaceAll('\r\n', '\n')
         .replace("import { SharyatAudio } from './audio/SharyatAudio.js';", '')
-        .replace('antialias: !isTouchMode || window.devicePixelRatio < 2.5',
-          "antialias: !new URLSearchParams(location.search).has('noAA') && (!isTouchMode || window.devicePixelRatio < 2.5)")
+        .replace('antialias: useMSAA',
+          "antialias: !new URLSearchParams(location.search).has('noAA') && useMSAA")
         .replaceAll('window.devicePixelRatio', "(Number(new URLSearchParams(location.search).get('density')) || window.devicePixelRatio)")
         .replace('new SharyatAudio()', 'new Proxy({beatPulse:0, muted:true, getVoiceStyleInfo:()=>VOICE_STYLES[0]}, {get:(o,k)=>o[k] ?? (()=>{})})')
         .replace("if ('serviceWorker' in navigator", "if (false && 'serviceWorker' in navigator")

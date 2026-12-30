@@ -48,9 +48,13 @@ export function playStudioIntro({
     video.muted = Boolean(muted);
     video.preload = 'auto';
     video.disablePictureInPicture = true;
+    video.disableRemotePlayback = true;
+    video.controls = false;
+    // Give WebView an explicit black poster instead of its play symbol.
+    video.poster = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="1" height="1"%3E%3Crect width="1" height="1"/%3E%3C/svg%3E';
     video.setAttribute('playsinline', '');
     video.setAttribute('webkit-playsinline', '');
-    video.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;outline:0;';
+    video.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#000;outline:0;opacity:0;pointer-events:none;';
 
     overlay.appendChild(video);
     document.body.appendChild(overlay);
@@ -66,6 +70,10 @@ export function playStudioIntro({
       clearTimeout(safetyTimer);
       clearTimeout(playCapTimer);
       window.removeEventListener('keydown', onKey, true);
+      // Detach before resetting the decoder. An attached empty video
+      // can paint the system poster for a frame on Android.
+      video.style.opacity = '0';
+      video.remove();
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -105,7 +113,13 @@ export function playStudioIntro({
     };
     video.addEventListener('loadedmetadata', applyFourSecPace, { once: true });
     video.addEventListener('playing', () => {
+      if (done) return;
       applyFourSecPace();
+      const reveal = () => {
+        if (!done && video.readyState >= 2) video.style.opacity = '1';
+      };
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(reveal);
+      else requestAnimationFrame(reveal);
       if (!playCapTimer) {
         playCapTimer = setTimeout(() => finish('ended-4s'), 4000);
       }

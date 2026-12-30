@@ -14,7 +14,7 @@ using Microsoft.Web.WebView2.WinForms;
 [assembly: AssemblyCompany("DecoderSolution — Owned by Amol V Kandekar")]
 [assembly: AssemblyCopyright("© 2026 DecoderSolution · Amol V Kandekar")]
 [assembly: AssemblyDescription("Offline Maharashtra Bailgada & Ghoda-Bail Sharyat 3D racing game by Amol V Kandekar")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 internal static class Launcher
 {
@@ -94,7 +94,6 @@ internal sealed class GameWindow : Form
 {
     private const string Host = "game.mahasharyat.local";
     private readonly WebView2 view = new WebView2();
-    private readonly PictureBox opening = new PictureBox();
     private FormWindowState previousState;
     private Rectangle previousBounds;
 
@@ -115,22 +114,14 @@ internal sealed class GameWindow : Form
     {
         Text = "MAHASHARYAT";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        BackColor = Color.FromArgb(14, 9, 8);
+        BackColor = Color.Black;
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(800,480);
         var area = Screen.PrimaryScreen.WorkingArea;
         ClientSize = new Size(Math.Min(1366,area.Width-44), Math.Min(780,area.Height-74));
-        opening.BackColor = BackColor;
-        opening.SizeMode = PictureBoxSizeMode.Zoom;
-        opening.Image = Image.FromFile(Path.Combine(Launcher.Installation, "game", "mahasharyat-logo.png"));
-        opening.ClientSize = new Size(Math.Min(370,ClientSize.Width), Math.Min(340,ClientSize.Height));
-        opening.Location = new Point((ClientSize.Width - opening.Width)/2,(ClientSize.Height - opening.Height)/2);
-        opening.Anchor = AnchorStyles.None;
         view.Dock = DockStyle.Fill;
         view.DefaultBackgroundColor = BackColor;
         Controls.Add(view);
-        Controls.Add(opening);
-        opening.BringToFront();
         Shown += Start;
     }
 
@@ -158,9 +149,6 @@ internal sealed class GameWindow : Form
             web.ContainsFullScreenElementChanged += (s,e) => SetFullScreen(web.ContainsFullScreenElement);
             web.NavigationCompleted += (s,e) => {
                 if (!e.IsSuccess) { Failed(e.WebErrorStatus.ToString()); return; }
-                opening.Visible = false;
-                if (opening.Image != null) opening.Image.Dispose();
-                opening.Image = null;
                 view.Focus();
             };
             web.Navigate("https://" + Host + "/index.html");

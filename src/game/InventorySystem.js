@@ -389,6 +389,19 @@ export class InventoryManager {
     return this.unlockAllGear || highestLevelUnlocked >= item.unlockLevel;
   }
 
+  validateLoadout(highestLevelUnlocked) {
+    let changed = false;
+    for (const [category, id] of Object.entries(this.equipped)) {
+      const item = INVENTORY_ITEMS.find(it => it.category === category && it.id === id);
+      if (item && this.isItemUnlocked(item, highestLevelUnlocked)) continue;
+      const base = INVENTORY_ITEMS.find(it => it.category === category && it.unlockLevel === 1);
+      if (base) this.equipped[category] = base.id;
+      else delete this.equipped[category];
+      changed = true;
+    }
+    if (changed) this.save();
+  }
+
   getEquippedItem(category) {
     const id = this.equipped[category];
     return INVENTORY_ITEMS.find((it) => it.id === id) || INVENTORY_ITEMS.find((it) => it.category === category);

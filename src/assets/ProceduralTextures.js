@@ -280,6 +280,38 @@ export function createGroundDetailTextures(seed = 7) {
   return { map, bumpMap };
 }
 
+// One seamless, single-channel cloud field for every course. Only the
+// sampling offset and lighting change during the race.
+let cloudTexture;
+function getCloudField() {
+  if (cloudTexture) return cloudTexture;
+  const size = 512;
+  const pixels = new Uint8Array(size*size);
+  const rand = seededRand(723);
+  const smooth = x => x*x*(3-2*x);
+  for (let cells=16, weight=128; cells<=128; cells*=2, weight/=2) {
+    const lattice = Float32Array.from({length:cells*cells},rand);
+    for (let y=0;y<size;y++) {
+      const v = y*cells/size, j = Math.floor(v), f = smooth(v-j);
+      const a = j*cells, b = ((j+1)%cells)*cells;
+      for (let x=0;x<size;x++) {
+        const u = x*cells/size, i = Math.floor(u), g = smooth(u-i);
+        const next = (i+1)%cells;
+        const top = lattice[a+i]*(1-g) + lattice[a+next]*g;
+        const bottom = lattice[b+i]*(1-g) + lattice[b+next]*g;
+        pixels[y*size+x] += Math.round((top*(1-f)+bottom*f)*weight);
+      }
+    }
+  }
+  cloudTexture = new THREE.DataTexture(pixels,size,size,THREE.RedFormat);
+  cloudTexture.wrapS = cloudTexture.wrapT = THREE.RepeatWrapping;
+  cloudTexture.generateMipmaps = true;
+  cloudTexture.magFilter = THREE.LinearFilter;
+  cloudTexture.minFilter = THREE.LinearMipmapLinearFilter;
+  cloudTexture.needsUpdate = true;
+  return cloudTexture;
+}
+
 export function createSkyDomeMaterial(topHex, horizonHex, bottomHex, opts = {}) {
   const sunVec = opts.sunPos ? new THREE.Vector3(...opts.sunPos).normalize() : new THREE.Vector3(0.5, 0.55, 0.4).normalize();
   const sunCol = new THREE.Color(opts.sunColor || '#fff2d0');
@@ -297,6 +329,7 @@ export function createSkyDomeMaterial(topHex, horizonHex, bottomHex, opts = {}) 
       uSunColor: { value: sunCol },
       uTime: { value: 0 },
       uCloudCov: { value: cloudCov },
+      uCloudField: { value: getCloudField() },
       uIsNight: { value: isNight },
     },
     vertexShader: `
@@ -318,33 +351,7 @@ export function createSkyDomeMaterial(topHex, horizonHex, bottomHex, opts = {}) 
       uniform float uIsNight;
       varying vec3 vWorldDir;
 
-      float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
-      }
-
-      float vnoise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float a = hash21(i);
-        float b = hash21(i + vec2(1.0, 0.0));
-        float c = hash21(i + vec2(0.0, 1.0));
-        float d = hash21(i + vec2(1.0, 1.0));
-        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-      }
-
-      float fbmCloud(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
-          v += a * vnoise(p);
-          p = p * 2.04 + vec2(17.1, 31.7);
-          a *= 0.5;
-        }
-        return v;
-      }
+      uniform sampler2D uCloudField;
 
       void main() {
         vec3 dir = normalize(vWorldDir);
@@ -366,7 +373,7 @@ export function createSkyDomeMaterial(topHex, horizonHex, bottomHex, opts = {}) 
         if (h > 0.03) {
           vec2 uv = dir.xz / (h + 0.18) * 1.45;
           uv += vec2(uTime * 0.009, uTime * 0.004);
-          float n = fbmCloud(uv);
+          float n = texture2D(uCloudField, uv/16.0).r;
           float cloudMask = smoothstep(.91 - uCloudCov, 1.15 - uCloudCov, n);
           cloudMask *= smoothstep(0.03, 0.24, h);
           vec3 cloudCol = mix(uHorizon * 1.05, vec3(1.0, 0.98, 0.94), 0.65);

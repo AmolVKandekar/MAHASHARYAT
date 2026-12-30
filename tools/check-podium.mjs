@@ -1,15 +1,51 @@
 // Silent regression suite. No speakers, audio assets, network or browser storage.
 import assert from 'node:assert/strict';
+import { InventoryManager } from '../src/game/InventorySystem.js';
 import { CareerProgress, SECOND_PLACE_MAX_MARGIN_SEC, evaluateLevelUnlock } from '../src/game/LevelSystem.js';
 import { prizeCollection, podiumFor, PRIZES } from '../src/game/Prizes.js';
 import { SharyatAudio } from '../src/audio/SharyatAudio.js';
 import { REAL_DIALOGUES } from '../src/audio/RealDialogues.js';
+import { farmCare, PlayerProfile } from '../src/game/PlayerProfile.js';
+import { jumpCue } from '../src/game/JumpCue.js';
 import { fitButton } from '../src/ui/TouchLayout.js';
 import { RenderResolution } from '../src/game/RenderResolution.js';
 import { SettingsManager } from '../src/game/SettingsManager.js';
 
 const storage = new Map();
 globalThis.localStorage = { getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v) };
+const profile = new PlayerProfile();
+profile.farm = farmCare({bond:79,feedLevel:4,waterLevel:.38});
+profile.save();
+assert.deepEqual(new PlayerProfile().farm,{bond:79,feedLevel:1,waterLevel:.38});
+profile.resetStats();
+assert.deepEqual(new PlayerProfile().farm,farmCare());
+assert.deepEqual(farmCare({bond:NaN,feedLevel:null,waterLevel:'bad'}),farmCare());
+
+const runner = {lateral:0,lateralVel:0,speed:20,distance:0};
+const hazard = {lateral:0,halfW:1,raceDist:21.85,resolvedBy:new Set()};
+assert.equal(jumpCue(runner,[hazard]),'approach');
+runner.distance = 9;
+assert.equal(jumpCue(runner,[hazard]),'jump');
+runner.lateralVel = 8;
+assert.equal(jumpCue(runner,[hazard]),'');
+runner.lateralVel = 0;
+runner.isAirborne = true;
+assert.equal(jumpCue(runner,[hazard]),'');
+runner.isAirborne = false;
+hazard.resolvedBy.add(runner);
+assert.equal(jumpCue(runner,[hazard]),'');
+
+const gear = new InventoryManager();
+const original = { ...gear.equipped };
+gear.setUnlockAllGear(true);
+assert.ok(gear.equip('bull_pandharpuri', 1));
+gear.setUnlockAllGear(false);
+gear.validateLoadout(1);
+assert.deepEqual(new InventoryManager().equipped,original);
+assert.ok(gear.equip('bull_pandharpuri',10));
+gear.validateLoadout(10);
+assert.equal(gear.equipped.bull,'bull_pandharpuri');
+
 const c = new CareerProgress();
 assert.deepEqual(podiumFor(1),['thar','bullet','scooty']);
 c.records[1] = {bestRank:2, bestTime:19, mode:'bailgada'};
@@ -100,11 +136,18 @@ assert.equal(settings.get('pixelRatioScale'),'auto');
 const screen = new RenderResolution();
 const renderer = { domElement:{style:{}},setDrawingBufferSize(w,h,d) { this.pixels=[Math.floor(w*d),Math.floor(h*d)]; } };
 screen.configure(renderer,844,390,3,'auto');
-assert.ok(renderer.pixels[0]>=1688);
+assert.ok(renderer.pixels[0]>=1266);
+const startDensity=screen.scale;
+for (let i=0;i<60;i++) screen.sample(renderer,1/48);
+assert.ok(screen.scale<startDensity,'48 FPS must reduce work instead of adding it');
 for (let i=0;i<250;i++) screen.sample(renderer,.05);
-assert.equal(screen.scale,1.5);
-for (let i=0;i<1200;i++) screen.sample(renderer,1/60);
+assert.equal(screen.scale,screen.min);
+// Allow for the post-load cooldown and six clean windows per 0.1 scale step.
+for (let i=0;i<4800;i++) screen.sample(renderer,1/60);
 assert.equal(screen.scale,screen.max);
+screen.configure(renderer,1280,720,1,'auto');
+for (let i=0;i<160;i++) screen.sample(renderer,1/40);
+assert.ok(screen.scale<1 && screen.scale>=.75);
 screen.configure(renderer,844,390,3,'native');
 for (let i=0;i<150;i++) screen.sample(renderer,.07);
 assert.deepEqual(renderer.pixels,[2532,1170]);
@@ -119,7 +162,11 @@ assert.equal(settings.get('pixelRatioScale'),1);
 settings.applyGraphicsPreset('medium');
 assert.equal(settings.get('shadowQuality'),'off');
 assert.equal(settings.get('pixelRatioScale'),'auto');
-assert.equal(new SettingsManager(false).defaults.shadowQuality,'high');
+const desktop = new SettingsManager(false);
+assert.equal(desktop.defaults.shadowQuality,'off');
+assert.equal(desktop.defaults.pixelRatioScale,'auto');
+desktop.applyGraphicsPreset('high');
+assert.equal(desktop.get('shadowQuality'),'high');
 settings.set('touchLayout', {'touch-jump': {size: 1.2, x:.1, y:.9}});
 assert.deepEqual(new SettingsManager(true).get('touchLayout'),settings.get('touchLayout'));
 settings.resetDefaults();
@@ -183,4 +230,54 @@ const pending = engine.playRealDialogue(REAL_DIALOGUES[1]);
 engine.resetCommentary(true);
 assert.equal(await pending,false);
 assert.equal(events.length,1);
+// Exercise the Android bridge contract independently of WebView audio.
+const webContext = engine.ctx;
+const bridge = [];
+engine.androidPlayer = {
+  async play(options) { bridge.push(options); return {durationMs:1000}; },
+  async setVolume(options) { bridge.push(options); },
+  async stop() { bridge.push('stop'); },
+};
+engine.ctx = null;
+engine.realClipsOnly = true;
+engine.resetCommentary(true);
+events = [];
+assert.equal(await engine.triggerEntryLine('entryArrival','','','04_mahasangram'),true);
+assert.equal(bridge[0].id,'04_mahasangram');
+assert.equal(bridge[0].volume,.9);
+assert.equal(engine._pickRealDialogueForCategory('preStart'),null);
+assert.equal(events.length,1);
+engine.setVolumes({voice:.5});
+assert.equal(bridge.at(-1).volume,.45);
+engine.resetCommentary(true);
+assert.equal(bridge.at(-1),'stop');
+const loading = engine.playRealDialogue(clip);
+engine.resetCommentary(true);
+assert.equal(await loading,false);
+assert.equal(events.length,1,'A cancelled recording reached the ticker');
+engine.androidPlayer.play = async () => ({cancelled:true});
+assert.equal(await engine.playRealDialogue(clip),false);
+assert.ok(engine._unused(clip));
+engine.androidPlayer.play = async opts => { bridge.push(opts); return {durationMs:5500}; };
+engine.beatPulse = 0;
+engine.update(4.5,{phase:'racing'});
+await Promise.resolve();
+assert.equal(events.length,2,'Native race commentary should not depend on Web Audio');
+engine.suspend();
+assert.equal(bridge.at(-1),'stop');
+assert.equal(engine.isRealDialoguePlaying(),false);
+engine.resetCommentary(true);
+engine.ctx = webContext;
+engine.androidPlayer.play = async () => { throw Error('Simulated media player failure'); };
+const warn = console.warn;
+const warnings = [];
+try {
+  console.warn = message => warnings.push(message);
+  assert.equal(await engine.playRealDialogue(clip),true);
+} finally { console.warn = warn; }
+assert.equal(warnings.length,1);
+assert.ok(engine.activeClipSource && !engine.nativeClip);
+assert.equal(events.length,3);
+engine.resetCommentary();
+console.log('Passed farm persistence, jump timing, simulated Android playback, volume, cancellation and Web Audio fallback.');
 console.log('Passed 100 prize sets, 300 unique awards, save/reload, control placement, HD scaling and 40 commentary heats with no repeated lines.');

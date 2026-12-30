@@ -11,11 +11,11 @@ const STORAGE_KEY = 'mahasharyat_settings_v1';
 export function getDefaultSettings(isMobile = false) {
   return {
     // 🎨 Graphics
-    graphicsPreset: isMobile ? 'medium' : 'high', // 'low' | 'medium' | 'high'
-    pixelRatioScale: isMobile ? 'auto' : 1.25,
-    resolutionVersion: 2,
-    shadowQuality: isMobile ? 'off' : 'high',  // 'off' | 'low' | 'medium' | 'high'
-    natureDensity: isMobile ? 'medium' : 'high',  // 'low' | 'medium' | 'high'
+    graphicsPreset: 'medium',
+    pixelRatioScale: 'auto',
+    resolutionVersion: 3,
+    shadowQuality: 'off',
+    natureDensity: 'medium',
     particlesEnabled: true,
     cameraFov: 56,                                // 48..70
     showFps: false,
@@ -45,6 +45,7 @@ export function getDefaultSettings(isMobile = false) {
     defaultCamera: 'chase',                       // 'chase' | 'broadcast' | 'jockey' | 'drone' | 'wheel' | 'hero' | 'grandstand' | 'orbit'
     cameraShake: true,
     finishReplay: true,
+    jumpCue: true,
     showVoiceTicker: true,
     pauseOnBlur: true,
   };
@@ -59,9 +60,9 @@ export const GRAPHICS_PRESETS = {
     particlesEnabled: false,
   },
   medium: {
-    label: 'Medium (Balanced)',
-    pixelRatioScale: 1.0,
-    shadowQuality: 'medium',
+    label: 'Smooth 60',
+    pixelRatioScale: 'auto',
+    shadowQuality: 'off',
     natureDensity: 'medium',
     particlesEnabled: true,
   },
@@ -123,9 +124,7 @@ export class SettingsManager {
     this.data.graphicsPreset = presetId;
     this.data.pixelRatioScale = this.isMobile
       ? {low:1, medium:'auto', high:'native'}[presetId] : p.pixelRatioScale;
-    // Keep soft ground contacts on phones while reserving the full
-    // moving sun shadow pass for High or a manual shadow selection.
-    this.data.shadowQuality = this.isMobile && presetId === 'medium' ? 'off' : p.shadowQuality;
+    this.data.shadowQuality = p.shadowQuality;
     this.data.natureDensity = p.natureDensity;
     this.data.particlesEnabled = p.particlesEnabled;
     this.save();

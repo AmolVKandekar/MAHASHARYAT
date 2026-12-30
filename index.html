@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/ui/race.css" />
   </head>
-  <body class="phase-lobby">
+  <body class="phase-lobby booting">
     <div id="canvas-container"></div>
     <div id="theme-vignette" aria-hidden="true"></div>
 
@@ -70,16 +70,16 @@
           <button id="lobby-btn-theme" class="tactical-chip active" title="Switch Visual Theme (Polish Cinema, Royal Jatra, Golden Hour, Vintage Film)">
             ✨ <span>Polish</span>
           </button>
-          <button id="lobby-btn-band" class="tactical-chip active" title="Live Marathi Band (Dhol-Halgi-Sambal-Banjo-Tutari)">
+          <button id="lobby-btn-band" aria-label="Band" class="tactical-chip active" title="Live Marathi Band (Dhol-Halgi-Sambal-Banjo-Tutari)">
             🥁 <span>Band: ON</span>
           </button>
-          <button id="lobby-btn-voices" class="tactical-chip active" title="Peoples' Voices & Marathi Commentary">
+          <button id="lobby-btn-voices" aria-label="Commentary" class="tactical-chip active" title="Peoples' Voices & Marathi Commentary">
             🗣️ <span>Voices: ON</span>
           </button>
           <button id="lobby-btn-dialogues" class="tactical-chip active style-chip" title="Live Dialogues & Unique Voice Styles (V)">
             🎙️ <span id="lobby-style-label">Clear</span>
           </button>
-          <button id="lobby-btn-settings" class="tactical-chip" title="Settings: Graphics, Sound, Vehicle & Controls">⚙️ <span>Settings</span></button>
+          <button id="lobby-btn-settings" aria-label="Settings" class="tactical-chip" title="Settings: Graphics, Sound, Vehicle & Controls">⚙️ <span>Settings</span></button>
           <button id="lobby-btn-mute" class="tactical-chip" title="Mute / Unmute All Audio">🔊</button>
           <button id="lobby-btn-fullscreen" class="tactical-chip" title="Fullscreen Mode">⛶</button>
           <button id="lobby-btn-explore" class="tactical-chip highlight">🔭 Explore</button>
@@ -140,7 +140,7 @@
           <span class="rail-ico">🌾</span>
           <span class="rail-txt">
             <strong>MY FARM (गोठा)</strong>
-            <small>Cows, Bulls, Feed &amp; Play</small>
+            <small id="farm-summary">Bond 60% · Feed 72%</small>
           </span>
         </button>
 
@@ -310,9 +310,10 @@
       <div class="progress-rail-wrap">
         <span class="rail-tag">PHATA</span>
         <div class="progress-rail">
-          <div id="marker-ai3" class="rail-dot ai3 hidden" title="Sundar - Lakshya"></div>
-          <div id="marker-ai2" class="rail-dot ai2" title="Mathur - Mehbub"></div>
-          <div id="marker-ai1" class="rail-dot ai1" title="Bakasur - Sonya"></div>
+          <div id="marker-ai4" data-team="4" class="rail-dot ai4 hidden" title="Raiba - Shera"></div>
+          <div id="marker-ai3" data-team="3" class="rail-dot ai3 hidden" title="Sundar - Lakshya"></div>
+          <div id="marker-ai2" data-team="2" class="rail-dot ai2" title="Mathur - Mehbub"></div>
+          <div id="marker-ai1" data-team="1" class="rail-dot ai1" title="Bakasur - Sonya"></div>
           <div id="marker-player" class="rail-dot player" title="You"></div>
         </div>
         <span class="rail-tag">KAMAN 🏁</span>
@@ -415,7 +416,7 @@
       </div>
 
       <div class="farm-action-bar">
-        <div id="farm-prompt" class="farm-prompt">Walk near cows, bulls, manger, water trough or Pickup! (WASD / E)</div>
+        <button type="button" id="farm-prompt" class="farm-prompt" disabled>Walk near an animal to interact</button>
         <div class="farm-action-btns">
           <button id="btn-farm-feed" type="button" class="btn-ghost">🌾 Feed</button>
           <button id="btn-farm-water" type="button" class="btn-ghost">💧 Water</button>

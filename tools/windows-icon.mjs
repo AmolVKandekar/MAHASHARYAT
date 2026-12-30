@@ -12,7 +12,7 @@ const sharp = require('sharp');
  *  4. Tight bounding-box crop with small balanced margin -> public/mahasharyat-logo.png
  */
 async function buildTransparentLogo() {
-  const { data, info } = await sharp('public/mahasharyat.jpg')
+  const { data, info } = await sharp('tools/source/mahasharyat.jpg')
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true });
@@ -166,6 +166,8 @@ async function badgeIcon(width, fraction = 0.80, round = false, squareFull = fal
 
 for (const size of [192, 512]) writeFileSync('public/icon-' + size + '.png', await transparentIcon(size, 0.95));
 writeFileSync('public/maskable.png', await badgeIcon(512, 0.72, false, true));
+mkdirSync('store-assets', { recursive: true });
+writeFileSync('store-assets/playstore-icon-512.png', await badgeIcon(512, 0.84, false, true));
 
 const res = 'android/app/src/main/res/';
 for (const [name, ratio] of Object.entries({ mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 })) {

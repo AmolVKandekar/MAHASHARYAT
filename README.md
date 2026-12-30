@@ -1,29 +1,54 @@
 <p align="center">
-  <img src="public/mahasharyat-logo.png" alt="MAHASHARYAT Crest" width="240" />
+  <img src="public/mahasharyat-logo.png" alt="MAHASHARYAT" width="240" />
 </p>
 
-# MAHASHARYAT — Bailgada & Ghoda-Bail Sharyat • 10 Playgrounds • 100 Levels
+# MAHASHARYAT · Bailgada & Ghoda-Bail Sharyat
 
-**A DecoderSolution Production · Owned & Developed by Amol V Kandekar**
+**DecoderSolution · Owned and developed by Amol V Kandekar**
 
-[![CI — Build & Verify](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml/badge.svg)](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml)
+[![Build and verify](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml/badge.svg)](https://github.com/AmolVKandekar/MAHASHARYAT/actions/workflows/ci.yml)
+[Published downloads](https://github.com/AmolVKandekar/MAHASHARYAT/releases/latest) · [Play Store checklist](PLAY_STORE_RELEASE.md) · [Privacy](PRIVACY_POLICY.md) · [Test results](docs/TESTING-1.3.md)
 
-An interactive **Three.js + Blender 5.3** pure-offline Maharashtra racing game for **Android**, **Windows**, and **Web**, featuring a **360° Interactive Home Lobby**, **Team Close-Up Viewer**, **10 distinct playgrounds (१० शर्यत मैदाने)**, **100 progressive levels**, **4 Maharashtra Seasons**, **Slow-Motion 3-Angle Photo Finish Replays**, **Podium Vehicle Trophies**, **Customizable Touch Button Layout**, **Timed Nitro**, **`Caps Lock` Jumping**, **Auto HD Adaptive Resolution**, **16 Cleaned Marathi Commentator Voices**, and a synthesized **Marathi Dhol-Halgi-Tutari Band**.
+Race a Khillar bull team or a Marwari horse and bull across ten Maharashtra grounds, from Shirur's red soil to the Raigad fort plateau. The offline game includes 100 career levels, a farm, four seasons, Marathi commentary and three-camera photo finishes. Android, Windows and web share one Three.js game and Blender asset library.
 
-- **Downloads (Android APK & Windows EXE):** [Latest GitHub Release (`v1.1.0`)](https://github.com/AmolVKandekar/MAHASHARYAT/releases/latest)
-- **Google Play Store Release Checklist:** [`PLAY_STORE_RELEASE.md`](PLAY_STORE_RELEASE.md)
-- **Privacy Policy (Play Store Ready):** [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md)
+![Shirur race](store-assets/screenshots/03-race-shirur.png)
 
-## Play offline
+## Version 1.3.0
 
-- On 64-bit Windows, open **MAHASHARYAT-Windows.exe**. It uses the installed Microsoft Edge WebView2 Runtime. The EXE contains the game, voices and 3D models. It keeps its local career in the Windows user profile separately from browser and Android saves.
-- On Android, install **MAHASHARYAT-offline.apk**. In **Settings → Graphics**, Auto HD adapts the rendering resolution during a race. Select Native for the full panel resolution or 1× for lower GPU load. Medium uses soft ground shadows on mobile. High enables moving sun shadows.
-- In **Settings → Sound**, Clear Voice is the default on a fresh profile. Set Crowd volume to zero to silence cheers and whistles independently of the commentary. Recorded voices only disables computer-generated speech.
-- The supplied crest appears on both apps and the loading screen. `public/mahasharyat.jpg` is the source. The platform icon files are checked in. To repackage them after changing the crest, run `npm install --prefix tools/build-cache/launcher --no-save sharp@0.34.3` and `node tools/windows-icon.mjs`.
+- Look for **5 JODI** on levels 5, 10, 19, 28, 37, 46, 55, 64, 73, 82, 91 and 100. Four rival teams compete with you. The other races have two or three rivals.
+- Cheering spectators and Marathi tea, sugarcane juice, vada pav and flower stalls line the course.
+- **Settings → Graphics → Smooth 60** adapts render resolution to target 60 FPS. Use **Show Live FPS Counter** to check your device. Frame rates vary by hardware and course. **High** prioritizes detail.
+- **Settings → Sound → Test Commentary** checks playback. Android plays the 16 bundled WAV files through a native channel with a Web Audio fallback.
+- Career and gear test switches are available only during development. Packaged builds enforce the normal level and equipment unlocks.
 
-### Rebuilding both app packages
+## Run and test
 
-Use `powershell -ExecutionPolicy Bypass -File .\build_apk.ps1` and then `powershell -ExecutionPolicy Bypass -File .\build_desktop.ps1 -UseExistingBuild` to package identical web files. A standalone desktop rebuild works without the switch. The Windows build fetches the pinned Microsoft WebView2 SDK from NuGet on first use.
+Use Node.js 24, npm and a WebGL 2 browser. The browser checks use installed Chrome with a temporary profile and muted speaker output.
+
+```sh
+npm ci
+npm run dev
+```
+
+Run the following from a second terminal for a production build and regression tests.
+
+```sh
+npm run build
+npm run check
+npm run check:release
+npm run check:ui
+npm run check:fps
+```
+
+The simulation tests cover motion, unlocks, prizes, commentary, road clearance and replays. The release suite checks the packaged files, store graphics and 64 voice renders. The UI suite drives a full race and a five-jodi rain race. Run frame measurements separately from other workloads. Captures and timing logs stay under `tools/results`.
+
+## Install and rebuild
+
+- **Windows x64** uses the installed WebView2 Runtime. Run `MAHASHARYAT-Windows.exe`. The launcher extracts the embedded game and saves your profile locally.
+- **Android 8 or newer** supports the signed `MAHASHARYAT-release.apk` for device testing. The Google Play upload file is `MAHASHARYAT-playstore.aab`. The separate `MAHASHARYAT-offline.apk` is a development build.
+- Follow the [release guide](PLAY_STORE_RELEASE.md) for Java, Android SDK, signing, desktop packaging and bundle verification. Never commit credentials, keys or generated installers.
+- The [published downloads](https://github.com/AmolVKandekar/MAHASHARYAT/releases/latest) can be older than the source in `main`. Check the release tag before installing.
+- The supplied crest is in `tools/source/mahasharyat.jpg`. The transparent game logo is in `public/mahasharyat-logo.png`. Rebuild the platform icons using `npm install --prefix tools/build-cache/launcher --no-save sharp@0.34.3` and `node tools/windows-icon.mjs`. The lightweight racing meshes are generated in Blender with `blender/build_distance_models.py`.
 
 The unmodified dialogue masters are in `tools/voice-originals`. Run `python tools/clean-voices.py` with NumPy, SciPy and SoundFile installed to recreate the 24 kHz mono WAV assets. Open `/tools/check-voices.html` on the Vite development server to check the 64 voice and preset combinations silently.
 
@@ -72,14 +97,6 @@ powershell -ExecutionPolicy Bypass -File .\build_playstore.ps1
 - The older `Launch_Desktop_App.bat` opens the browser version with its existing saves.
 - **Android / Touch**: Upper top bar auto-hides during racing for full-screen immersion • Left Thumb slide-capable `◀` / `▶` steering pad + compact `⚡` Auto-Run & `🛑` Brake pills • Right Thumb compact circular **`🦘 J`** (Jump), **`🔥 N`** (Timed Nitro with live charge ring), and **`🐎 B`** (Haak Boost) buttons (multi-touch + haptic vibration!)
 
-## Pure Offline Android App (`MAHASHARYAT-offline.apk`)
+## Android development build
 
-1. **Direct Offline Install on Any Android Phone (Zero Internet Needed!)**:
-   - Transfer `MAHASHARYAT-offline.apk` to your Android phone (USB cable, Bluetooth, Nearby Share, or file transfer) and tap it to install (enable *"Install unknown apps"* if prompted).
-   - Works **100% offline** (even in Airplane Mode) — zero `INTERNET` permission in `AndroidManifest.xml`, all 19 `.glb` models bundled inside the APK, synthesized live Marathi Band audio, and native on-device Android Marathi/Hindi Text-to-Speech (`window.AndroidTTS`).
-2. **Rebuild the Offline APK Anytime**:
-   - Run the one-command build script (uses the portable JDK 21 + Android SDK on `F:\AndroidTools\`):
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File .\build_apk.ps1
-     ```
-   - Or sync assets manually (`npm run android:sync`) and open `android/` in Android Studio (`npm run android:open`).
+For a debug APK, run `powershell -ExecutionPolicy Bypass -File .\build_apk.ps1`. To use Android Studio, run `npm run android:sync` followed by `npm run android:open`.
