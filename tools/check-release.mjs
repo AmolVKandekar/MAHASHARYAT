@@ -13,6 +13,13 @@ assert.ok(native.includes('versionName "' + app.version + '"'));
 assert.ok(read('desktop/Mahasharyat.cs').includes('AssemblyVersion("' + app.version + '.0")'));
 assert.ok(read('desktop/app.manifest').includes('version="' + app.version + '.0"'));
 assert.doesNotMatch(html,/chk-unlock|Unlock All 100|Unlock All Gear/);
+// Other controls can share the same presentation as the development
+// switches. Nothing else may disappear from the production HTML.
+const controls = text => [...text.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+const shipped = new Set(controls(html));
+assert.deepEqual(controls(read('index.html')).filter(id=>!shipped.has(id)),
+  ['chk-unlock-gear','chk-unlock-all']);
+assert.ok(shipped.has('chk-real-only'),'Missing recorded voices setting');
 assert.doesNotMatch(html,/(?:href|src)="https?:\/\//);
 const modelNames = readdirSync('dist/models').filter(x=>x.endsWith('.glb'));
 assert.equal(modelNames.length,26);

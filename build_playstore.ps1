@@ -74,8 +74,8 @@ if (!(Test-Path -LiteralPath $BuiltApk) -or !(Test-Path -LiteralPath $BuiltAab))
 }
 if ($Signed) {
   # jarsigner can return exit code zero for an unsigned zip.
-  $verification = & jarsigner -J-Duser.language=en -verify $BuiltAab
-  if ($LASTEXITCODE -ne 0 -or !($verification -match 'jar verified\.')) { throw 'AAB signature check failed.' }
+  $verification = & jarsigner '-J-Duser.language=en' -verify $BuiltAab
+  if ($LASTEXITCODE -ne 0 -or !($verification -match 'jar verified\.') -or ($verification -match 'unsigned entries')) { throw 'AAB signature check failed.' }
   $apksigner = Get-ChildItem -Path "$env:ANDROID_HOME\build-tools\*\apksigner.bat" |
     Sort-Object FullName -Descending | Select-Object -First 1
   if (!$apksigner) { throw 'Android SDK apksigner was not found.' }

@@ -22,9 +22,9 @@ $meta | Select-String "^(package:|uses-permission|targetSdkVersion:|sdkVersion:|
 if ($LASTEXITCODE) { throw 'APK alignment failed.' }
 $apkSign = & "$bin\apksigner.bat" verify --print-certs $apk
 if ($LASTEXITCODE) { throw 'APK signature failed.' }
-$signature = & jarsigner -J-Duser.language=en -verify $aab
+$signature = & jarsigner '-J-Duser.language=en' -verify $aab
 if ($LASTEXITCODE -or !($signature -match 'jar verified\.') -or ($signature -match 'unsigned entries')) { throw 'AAB signature failed.' }
-$aabSign = & keytool -J-Duser.language=en -printcert -jarfile $aab
+$aabSign = & keytool '-J-Duser.language=en' -printcert -jarfile $aab
 if ($LASTEXITCODE) { throw 'Cannot read upload certificate.' }
 $apkFingerprint = [regex]::Match(($apkSign -join ' '),'certificate SHA-256 digest:\s*([A-Fa-f0-9]{64})').Groups[1].Value
 $aabFingerprint = [regex]::Match(($aabSign -join ' '),'SHA256:\s*([A-Fa-f0-9:]+)').Groups[1].Value.Replace(':','')
